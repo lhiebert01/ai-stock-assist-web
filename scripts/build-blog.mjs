@@ -381,6 +381,7 @@ function page({ title, description, canonical, head = '', body, current }) {
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet" />
 ${head}
+<script src="/z1-ref.js" defer></script>
 <style>${CSS}</style>
 </head>
 <body>

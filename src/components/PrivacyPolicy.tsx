@@ -111,7 +111,9 @@ export default function PrivacyPolicy({ onBack }: PrivacyPolicyProps) {
         <section>
           <h2 className="text-lg font-bold text-[var(--color-text-primary)] mb-3">9. Cookies & Local Storage</h2>
           <p>
-            We use browser local storage to maintain your authentication session.
+            We use browser local storage to maintain your authentication session. If you arrive
+            through a referral link, we also set one first-party cookie for 30 days that holds a
+            referral code only and identifies no one.
             We do not use third-party tracking cookies or analytics cookies.
           </p>
         </section>
