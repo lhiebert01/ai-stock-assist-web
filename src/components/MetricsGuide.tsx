@@ -172,12 +172,16 @@ export default function MetricsGuide({ onBack }: MetricsGuideProps) {
               body: 'Foreign companies report in their home currency — Danish kroner, Swiss francs, yen. We convert everything to US dollars at a single dated Federal Reserve exchange rate, shown at the bottom of the card. Why it matters: a Danish company\'s "309 billion" in revenue is about $47 billion in dollars. Shown raw, that number would make the stock look six times cheaper than it is. If a card can\'t be converted cleanly, we don\'t show it at all.',
             },
             {
-              title: 'n/m — "not meaningful"',
-              body: 'Sometimes a ratio isn\'t big or small — it\'s undefined. Example: price-to-free-cash-flow when free cash flow is negative. Dividing a price by a negative number produces something like "−1,070x," which sounds dramatic and means nothing. We print n/m instead, with the reason, and tell you the real story in words (for example: "capex currently exceeds operating cash flow").',
+              title: 'P/FCF when free cash flow is negative',
+              body: 'Dividing a price by a negative number produces something like "−1,070x," which sounds dramatic and means nothing. So the card gives no number. It says "Failed: free cash flow is negative", and the P/FCF check scores zero.',
             },
             {
               title: 'Rated — with caveats, and NOT RATED',
               body: 'When some figures can\'t be fetched or verified, the card scores what did verify, lists exactly what\'s missing and why, and shows a confidence level. A check that can\'t be scored never lifts a stock to BUY: if the balance sheet check can\'t be read, the verdict is held at HOLD and the card says so. NOT RATED is reserved for the rare case we can\'t trust a stock\'s identity or currency at all — figures that contradict each other or can\'t be cleanly converted. Missing data is never treated as bad data; unverifiable data is never scored.',
+            },
+            {
+              title: 'Property companies',
+              body: 'For real estate companies, capital spending is all the cash spent on buying, building or improving property. Free cash flow is a weak yardstick for them, because buying buildings counts as spending. Their cards say so.',
             },
             {
               title: 'The price is yours, the figures are filed',
@@ -433,7 +437,7 @@ export default function MetricsGuide({ onBack }: MetricsGuideProps) {
             <li><span className="font-bold text-[var(--color-text-primary)]">1. Cash is the truth serum.</span> Profits are an opinion; cash in the bank is a fact. OCF/NI below 1.0 means the opinion and the fact disagree — find out why.</li>
             <li><span className="font-bold text-[var(--color-text-primary)]">2. Price is what you pay for cash, not for a story.</span> FCF yield tells you what the business actually hands back per dollar invested. Compare it to what a bond pays.</li>
             <li><span className="font-bold text-[var(--color-text-primary)]">3. Debt decides who survives.</span> A wonderful business with a fragile balance sheet is a wonderful business you might not own for long.</li>
-            <li><span className="font-bold text-[var(--color-text-primary)]">4. One date per card, one currency per card, and "n/m" when a number would lie.</span> If a stat can't be verified, we say so instead of guessing.</li>
+            <li><span className="font-bold text-[var(--color-text-primary)]">4. One date per card, one currency per card, and words when a number would lie.</span> If a stat can't be verified, we say so instead of guessing.</li>
             <li><span className="font-bold text-[var(--color-text-primary)]">5. A verdict belongs to one price on one day.</span> Change the price and the ratios change with it, and sometimes the verdict does too. Re-run a saved report when the price moves.</li>
           </ol>
           <p className="text-sm text-[var(--color-text-secondary)] mt-5 pt-4 border-t border-[var(--color-border)]/50">

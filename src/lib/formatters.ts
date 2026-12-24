@@ -13,10 +13,21 @@ export function isFiniteNum(v: unknown): v is number {
 export function humanMoney(x: number | null | undefined, digits = 2): string {
   if (x == null || !isFinite(x)) return '—';
   const abs = Math.abs(x), sign = x < 0 ? '-$' : '$'; // -$130.52M, not $-130.52M
-  if (abs >= 1e12) return `${sign}${(abs / 1e12).toFixed(digits)}T`;
-  if (abs >= 1e9) return `${sign}${(abs / 1e9).toFixed(digits)}B`;
-  if (abs >= 1e3) return `${sign}${(abs / 1e6).toFixed(digits)}M`; // $0.84M, not $837,371.00
+  const short = (n: number) => n.toFixed(digits).replace(/\.0+$/, ''); // $891M, not $891.00M
+  if (abs >= 1e12) return `${sign}${short(abs / 1e12)}T`;
+  if (abs >= 1e9) return `${sign}${short(abs / 1e9)}B`;
+  if (abs >= 1e3) return `${sign}${short(abs / 1e6)}M`; // $0.84M, not $837,371.00
   return `${sign}${abs.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+}
+
+/** What P/FCF shows when free cash flow is negative: a failed check, not a gap. */
+export const FAILED_FCF = 'Failed: free cash flow is negative';
+
+/** "What would change this verdict": the first line introduces the rest.
+ * Reports saved before Dec 24 2026 carry a bullet of their own in each line. */
+export function watchLines(conditions: string[]): { intro: string; items: string[] } {
+  const [intro = '', ...items] = conditions.map((c) => c.replace(/^\s*[•*-]\s+/, ''));
+  return { intro, items };
 }
 
 /** Format percentage: +5.23% */

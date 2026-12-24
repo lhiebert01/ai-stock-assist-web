@@ -26,6 +26,9 @@
  *    not a flag)
  *  - Payout Ratio ADDED to the sidebar (the "is the dividend safe" check)
  *
+ * ── v1.4 (Dec 24 2026, rulings on the QA-FIXES-001 close-out) ───────
+ *  - Negative free cash flow fails the P/FCF check (it was left unscored)
+ *  - Property companies: capital spending is cash spent buying or building property
  * ── v1.3 (Dec 24 2026, WO-ASA-EDGAR-001) ────────────────────────────
  * Definitions are unchanged. Every figure now comes from SEC filings and the
  * price the user enters; `source` records the filed line each metric is built
@@ -35,7 +38,7 @@
  * conservative value estimate is added (named so on Dec 24 2026).
  */
 
-export const DEFINITIONS_VERSION = 'v1.3';
+export const DEFINITIONS_VERSION = 'v1.4';
 
 export type TierColor = 'green' | 'yellow' | 'red';
 export interface MetricTier {
@@ -352,7 +355,7 @@ export const CHOOSING_A_LENS = {
 /** "Reading the Card" micro-entries (sidebar; the guide has the full section). */
 export const READING_THE_CARD_MICRO = [
   { title: '"Data as of"', body: 'One card, one clock: every number on a card comes from the same period, converted to one currency.' },
-  { title: 'n/m', body: 'When a ratio would lie (e.g. P/FCF on negative cash flow), the card says "n/m" with the reason instead of a meaningless number.' },
+  { title: 'Negative cash flow', body: 'A price divided by negative cash flow is not a number. The card says "Failed: free cash flow is negative" and the P/FCF check scores zero.' },
 ];
 
 /** Screening checklist — rendered from here on every surface. */

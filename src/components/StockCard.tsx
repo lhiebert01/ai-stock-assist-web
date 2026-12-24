@@ -6,7 +6,7 @@ import {
   ExternalLink, AlertTriangle, Bookmark,
 } from 'lucide-react';
 import type { StockSnapshot, AIRecommendation, GrowthBasis, Methodology } from '../types/stock';
-import { formatPrice, humanMoney, isFiniteNum, formatDebtEquity, formatDate, formatGrowthPct, oldStatements, sharePct, SMALL_BASE_GROWTH_NOTE } from '../lib/formatters';
+import { FAILED_FCF, formatPrice, humanMoney, isFiniteNum, formatDebtEquity, formatDate, formatGrowthPct, oldStatements, sharePct, SMALL_BASE_GROWTH_NOTE } from '../lib/formatters';
 import { CREDIT_LINE, ESTIMATE_LABEL, ESTIMATE_NOTE, priceAgainstEstimate } from '../lib/price';
 import RecommendationCard from './RecommendationCard';
 
@@ -55,7 +55,7 @@ const money = (x: number | null | undefined) => (x == null ? MISSING : humanMone
 
 function MetricRow({ label, value, sub, tooltip }: { label: string; value: string; sub?: string; tooltip?: string }) {
   return (
-    <div className="flex justify-between items-center py-2 border-b border-[var(--color-border)]/50 last:border-0" title={tooltip}>
+    <div className="flex justify-between items-center gap-3 py-2 border-b border-[var(--color-border)]/50 last:border-0" title={tooltip}>
       <span className="text-sm text-[var(--color-text-secondary)]">{label}{tooltip ? ' ⓘ' : ''}</span>
       <div className="text-right">
         <span className={value === MISSING ? 'text-xs text-[var(--color-text-secondary)]' : 'text-sm font-medium'}>{value}</span>
@@ -240,12 +240,11 @@ export default function StockCard({ snapshot, recommendation, methodology, watch
                     value={cf.fcf_yield != null ? `${cf.fcf_yield.toFixed(2)}%` : MISSING}
                     sub={cf.free_cash_flow != null && cf.free_cash_flow < 0 ? 'negative FCF' : undefined}
                   />
-                  {/* A price multiple over NEGATIVE cash flow is undefined, not a
-                      small number — render n/m with the reason (WO-ASA-002.2) */}
+                  {/* A price multiple over negative cash flow is not a number, and it
+                      fails the check (owner ruling, Dec 24 2026). */}
                   <MetricRow
                     label="P/FCF"
-                    value={cf.p_fcf != null ? `${cf.p_fcf.toFixed(2)}x` : (cf.free_cash_flow != null && cf.free_cash_flow < 0 ? 'n/m' : MISSING)}
-                    sub={cf.p_fcf == null && cf.free_cash_flow != null && cf.free_cash_flow < 0 ? 'negative FCF' : undefined}
+                    value={cf.p_fcf != null ? `${cf.p_fcf.toFixed(2)}x` : (cf.free_cash_flow != null && cf.free_cash_flow < 0 ? FAILED_FCF : MISSING)}
                   />
                   <MetricRow
                     label="OCF/NI Ratio"
@@ -272,7 +271,7 @@ export default function StockCard({ snapshot, recommendation, methodology, watch
                     <BarChart3 className="w-4 h-4 text-[var(--color-accent)]" />
                     <h4 className="text-sm font-bold">Balance Sheet</h4>
                   </div>
-                  <MetricRow label="Health Grade" value={bsHealth == null ? MISSING : bsGrade} sub={bsHealth != null ? `${bsHealth}/100` : undefined} />
+                  <MetricRow label="Health Grade" value={bsHealth == null ? MISSING : bsGrade} sub={bsHealth != null ? `${bsHealth} of 100` : undefined} />
                   <MetricRow label="Current Ratio" value={sm.current_ratio != null ? `${sm.current_ratio.toFixed(2)}x` : MISSING} />
                   <MetricRow label="Debt/Equity" value={sm.debt_to_equity != null ? formatDebtEquity(sm.debt_to_equity) : MISSING} />
                   {s.bank && sm.debt_to_equity != null && (

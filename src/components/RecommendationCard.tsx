@@ -3,7 +3,7 @@ import { Brain, TrendingUp, Minus, TrendingDown, AlertTriangle, HelpCircle } fro
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { AIRecommendation, Methodology } from '../types/stock';
-import { frameworkLabel } from '../lib/formatters';
+import { frameworkLabel, watchLines } from '../lib/formatters';
 
 interface RecommendationCardProps {
   recommendation: AIRecommendation;
@@ -63,6 +63,8 @@ export default function RecommendationCard({ recommendation, methodology, age }:
       if (sentenceMatch) keyFactor = sentenceMatch[1].slice(0, 80);
     }
   }
+
+  const watch = watchLines(recommendation.watch_conditions ?? []);
 
   return (
     <motion.div
@@ -130,9 +132,12 @@ export default function RecommendationCard({ recommendation, methodology, age }:
               What would change this verdict
             </h5>
             <div className="space-y-1 text-xs leading-relaxed text-[var(--color-text-secondary)]">
-              {recommendation.watch_conditions.map((c, i) => (
-                <p key={i} className={i === 0 ? 'font-medium text-[var(--color-text-primary)]' : ''}>{c}</p>
-              ))}
+              <p className="font-medium text-[var(--color-text-primary)]">{watch.intro}</p>
+              {watch.items.length > 0 && (
+                <ul className="list-disc pl-4 space-y-1">
+                  {watch.items.map((c) => <li key={c}>{c}</li>)}
+                </ul>
+              )}
             </div>
           </div>
         </div>

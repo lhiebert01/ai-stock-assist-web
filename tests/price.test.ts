@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { localDate, lookupUrl, parsePaste, parsePrice, priceAgainstEstimate, pricePrompt } from '../src/lib/price.ts';
-import { formatDate, formatPrice, humanMoney, oldStatements, ratingColor, ratingWords, sharePct } from '../src/lib/formatters.ts';
+import { formatDate, formatPrice, humanMoney, oldStatements, ratingColor, ratingWords, sharePct, watchLines } from '../src/lib/formatters.ts';
 
 test('accepts one plain positive number', () => {
   for (const [typed, n] of [['201.25', 201.25], [' $1,234.56 ', 1234.56], ['750,000', 750000], ['.85', 0.85], ['0.01', 0.01]] as const) {
@@ -75,4 +75,12 @@ test('amounts, small shares, and old statements', () => {
   assert.equal(ratingWords({ rating: 'BUY' } as never, s(3)), 'BUY');
   assert.equal(ratingWords({ rating: 'NOT_RATED', not_rated_reason: 'INSUFFICIENT_DATA' } as never, s(12)), 'Not enough data to rate');
   assert.equal(ratingColor('BUY, on statements 12 months old'), ratingColor('BUY'));
+});
+
+test('round amounts drop their zeros; old bullets are not doubled', () => {
+  assert.deepEqual([891e6, 891.5e6, 2e9, -3e9, 0].map((n) => humanMoney(n)), ['$891M', '$891.50M', '$2B', '-$3B', '$0.00']);
+  const lines = { intro: 'The gap closes if:', items: ['ROE reaches 15%'] };
+  assert.deepEqual(watchLines(['The gap closes if:', '• ROE reaches 15%']), lines);
+  assert.deepEqual(watchLines(['The gap closes if:', 'ROE reaches 15%']), lines);
+  assert.deepEqual(watchLines([]), { intro: '', items: [] });
 });
