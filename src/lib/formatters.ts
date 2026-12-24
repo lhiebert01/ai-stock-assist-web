@@ -12,11 +12,11 @@ export function isFiniteNum(v: unknown): v is number {
 /** Format number as human-readable money: $1.5B, $230M, etc. */
 export function humanMoney(x: number | null | undefined, digits = 2): string {
   if (x == null || !isFinite(x)) return '—';
-  const abs = Math.abs(x);
-  if (abs >= 1_000_000_000_000) return `$${(x / 1_000_000_000_000).toFixed(digits)}T`;
-  if (abs >= 1_000_000_000) return `$${(x / 1_000_000_000).toFixed(digits)}B`;
-  if (abs >= 1_000) return `$${(x / 1_000_000).toFixed(digits)}M`; // $0.84M, not $837,371.00
-  return `$${x.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+  const abs = Math.abs(x), sign = x < 0 ? '-$' : '$'; // -$130.52M, not $-130.52M
+  if (abs >= 1e12) return `${sign}${(abs / 1e12).toFixed(digits)}T`;
+  if (abs >= 1e9) return `${sign}${(abs / 1e9).toFixed(digits)}B`;
+  if (abs >= 1e3) return `${sign}${(abs / 1e6).toFixed(digits)}M`; // $0.84M, not $837,371.00
+  return `${sign}${abs.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 }
 
 /** Format percentage: +5.23% */
@@ -132,5 +132,5 @@ export function formatDate(iso: string | number | Date | null | undefined): stri
 /** Format price: $123.45 */
 export function formatPrice(x: number | null | undefined): string {
   if (x == null || !isFinite(x)) return '—';
-  return `$${x.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `${x < 0 ? '-' : ''}$${Math.abs(x).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }

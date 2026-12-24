@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { localDate, lookupUrl, parsePaste, parsePrice, priceAgainstEstimate, pricePrompt } from '../src/lib/price.ts';
-import { formatDate, humanMoney, oldStatements, ratingColor, ratingWords, sharePct } from '../src/lib/formatters.ts';
+import { formatDate, formatPrice, humanMoney, oldStatements, ratingColor, ratingWords, sharePct } from '../src/lib/formatters.ts';
 
 test('accepts one plain positive number', () => {
   for (const [typed, n] of [['201.25', 201.25], [' $1,234.56 ', 1234.56], ['750,000', 750000], ['.85', 0.85], ['0.01', 0.01]] as const) {
@@ -65,6 +65,8 @@ test('the price is described against the estimate', () => {
 test('amounts, small shares, and old statements', () => {
   assert.equal(humanMoney(837371), '$0.84M');
   assert.equal(humanMoney(22.42e9), '$22.42B');
+  assert.equal(humanMoney(-130.52e6), '-$130.52M');
+  assert.equal(formatPrice(-0.12), '-$0.12');
   assert.equal(sharePct(0.004), '0.4%');
   assert.equal(sharePct(0.0004), 'less than 0.1%');
   const s = (m: number) => ({ data_vintage: { age_months: m } }) as never;

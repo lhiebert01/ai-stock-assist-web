@@ -256,15 +256,12 @@ export default function StockCard({ snapshot, recommendation, methodology, watch
                   <MetricRow label="Operating CF" value={money(cf.operating_cash_flow)} />
                   {cf.capex != null && <MetricRow label="Capex" value={money(cf.capex)} />}
                   <MetricRow label="Net Income" value={money(cf.net_income)} />
-                  {/* Capex/FCF bridge (WO-ASA-002.9): shows WHY FCF is what it
-                      is — an investment cycle reads very differently from
-                      structural decline, and the framework's harshest signals
-                      deserve their explanation. */}
+                  {/* How free cash flow follows from the two filed amounts. Arithmetic only:
+                      why the company spends is in its filing, not in our data. */}
                   {cf.operating_cash_flow != null && cf.capex != null && cf.free_cash_flow != null && cf.operating_cash_flow > 0 && (
                     <p className="pt-2 text-[11px] leading-snug text-[var(--color-text-muted)]">
                       Bridge: OCF {humanMoney(cf.operating_cash_flow)} − capex {humanMoney(cf.capex)} = FCF {humanMoney(cf.free_cash_flow)}
                       {' '}· capex is {sharePct(cf.capex / cf.operating_cash_flow)} of OCF
-                      {cf.capex / cf.operating_cash_flow > 0.5 ? ' — a heavy investment cycle suppresses FCF' : ''}
                     </p>
                   )}
                 </div>
