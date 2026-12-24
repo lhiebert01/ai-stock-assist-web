@@ -69,7 +69,7 @@ export default function RecommendationCard({ recommendation, methodology }: Reco
       className={`border rounded-xl overflow-hidden ${config.bg}`}
     >
       {/* Header */}
-      <div className="flex items-center justify-between px-6 py-4 border-b border-inherit">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-inherit">
         <div className="flex items-center gap-3">
           <div className={`w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center ${config.text}`}>
             <Brain className="w-5 h-5" />
@@ -95,6 +95,17 @@ export default function RecommendationCard({ recommendation, methodology }: Reco
         )}
       </div>
 
+      {/* The framework not chosen, scored on the same figures at no extra cost */}
+      {recommendation.other_verdict && (
+        <p className="px-6 pt-3 text-xs text-[var(--color-text-secondary)]">
+          {frameworkLabel(recommendation.other_verdict.methodology)} framework:{' '}
+          <span className="font-bold text-[var(--color-text-primary)]">
+            {ratingConfig[recommendation.other_verdict.rating]?.label ?? 'N/A'}
+          </span>
+          {recommendation.other_verdict.held && <> ({recommendation.other_verdict.held})</>}
+        </p>
+      )}
+
       {/* Body — Markdown rendering */}
       <div className="px-6 py-5 text-sm leading-relaxed text-[var(--color-text-secondary)] prose prose-invert prose-sm max-w-none
         prose-headings:text-[var(--color-text-primary)] prose-headings:font-bold prose-headings:text-base
@@ -110,7 +121,7 @@ export default function RecommendationCard({ recommendation, methodology }: Reco
       {recommendation.watch_conditions && recommendation.watch_conditions.length > 0 && (
         <div className="px-6 pb-5">
           <div className="rounded-xl bg-white/[0.03] border border-[var(--color-border)]/50 p-4">
-            <h5 className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-2">
+            <h5 className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-secondary)] mb-2">
               What would change this verdict
             </h5>
             <div className="space-y-1 text-xs leading-relaxed text-[var(--color-text-secondary)]">
@@ -124,7 +135,7 @@ export default function RecommendationCard({ recommendation, methodology }: Reco
 
       {/* Disclaimer — shown directly beneath every BUY/HOLD/SELL verdict */}
       <div className="px-6 pb-4">
-        <p className="text-[11px] leading-relaxed text-[var(--color-text-muted)]">
+        <p className="text-[11px] leading-relaxed text-[var(--color-text-secondary)]">
           AI-generated analysis for educational purposes — not financial advice and not a prediction.
         </p>
       </div>

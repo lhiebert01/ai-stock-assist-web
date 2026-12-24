@@ -100,6 +100,8 @@ export interface AIRecommendation {
   near_misses?: string[];
   /** RATED / RATED_WITH_CAVEATS / NOT_RATED (WO-ASA-004.2). */
   state?: string;
+  /** The verdict of the framework not chosen: arithmetic on the same figures. */
+  other_verdict?: { methodology: Methodology; rating: 'BUY' | 'HOLD' | 'SELL' | 'NOT_RATED'; held: string | null };
   /** Engine-emitted scoring version (provenance rule — never inferred). */
   scoring_version?: string;
 }

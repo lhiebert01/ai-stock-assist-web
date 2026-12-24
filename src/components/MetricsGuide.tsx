@@ -177,7 +177,7 @@ export default function MetricsGuide({ onBack }: MetricsGuideProps) {
             },
             {
               title: 'Rated — with caveats, and NOT RATED',
-              body: 'When some figures can\'t be fetched or verified, the card scores what did verify, lists exactly what\'s missing and why, and shows a confidence level. NOT RATED is reserved for the rare case we can\'t trust a stock\'s identity or currency at all — figures that contradict each other or can\'t be cleanly converted. Missing data is never treated as bad data; unverifiable data is never scored.',
+              body: 'When some figures can\'t be fetched or verified, the card scores what did verify, lists exactly what\'s missing and why, and shows a confidence level. A check that can\'t be scored never lifts a stock to BUY: if the balance sheet check can\'t be read, the verdict is held at HOLD and the card says so. NOT RATED is reserved for the rare case we can\'t trust a stock\'s identity or currency at all — figures that contradict each other or can\'t be cleanly converted. Missing data is never treated as bad data; unverifiable data is never scored.',
             },
             {
               title: 'The price is yours, the figures are filed',
@@ -235,6 +235,11 @@ export default function MetricsGuide({ onBack }: MetricsGuideProps) {
         </p>
         <p className="text-sm font-bold font-mono text-center mb-8 px-4 py-3 bg-[var(--color-surface-2)] border border-[var(--color-border)] rounded-xl max-w-xl mx-auto">
           Score ≥ 4.5 → BUY&nbsp;&nbsp;·&nbsp;&nbsp;Score ≥ 3.0 → HOLD&nbsp;&nbsp;·&nbsp;&nbsp;Below 3.0 → SELL
+        </p>
+        <p className="text-sm text-[var(--color-text-secondary)] mb-8 max-w-3xl">
+          A BUY also needs the balance sheet and cash flow checks to be readable from the company's filings. When one
+          is not, the verdict is held at HOLD and the card says why. Each card also shows, in one small line, how the
+          other framework rates the same figures.
         </p>
         <h3 className="text-base font-bold mb-4">The six checks, in plain English</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
