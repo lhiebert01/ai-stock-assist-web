@@ -93,7 +93,7 @@ export default function Navbar({ user, userProfile, view, onNavigate, onLogout }
                   className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--color-accent)]/10 border border-[var(--color-accent)]/20 text-sm font-medium text-[var(--color-accent)] hover:bg-[var(--color-accent)]/15 transition-all"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  {analysesLeft(userProfile)} analyses
+                  {analysesLeft(userProfile)} {analysesLeft(userProfile) === 1 ? 'analysis' : 'analyses'}
                 </button>
 
                 {/* Buy Credits button */}
@@ -141,7 +141,7 @@ export default function Navbar({ user, userProfile, view, onNavigate, onLogout }
                           <p className="text-sm font-bold truncate">{displayName}</p>
                           <p className="text-xs text-[var(--color-text-muted)] truncate">{user.email}</p>
                           <p className="text-xs text-[var(--color-accent)] font-medium mt-1">
-                            {analysesLeft(userProfile)} analyses available
+                            {analysesLeft(userProfile)} {analysesLeft(userProfile) === 1 ? 'analysis' : 'analyses'} available
                           </p>
                         </div>
                         <div className="p-1">
