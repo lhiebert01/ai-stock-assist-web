@@ -269,6 +269,7 @@ const siteHeader = (current) => `
   <nav class="nav-links" aria-label="Site">
     <a href="/">Analyze</a>
     <a href="/?view=learn">Learn</a>
+    <a href="/#pricing">Pricing</a>
     <a href="/blog/"${current === 'blog' ? ' class="current" aria-current="page"' : ''}>Blog</a>
   </nav>
   <a class="nav-cta" href="/">Analyze Stocks</a>
@@ -317,7 +318,7 @@ ${subscribeBlock()}
         <li><a href="/">Home</a></li>
         <li><a href="/">Analyze Stocks</a></li>
         <li><a href="/">Stock Discovery</a></li>
-        <li><a href="/">Buy Credits</a></li>
+        <li><a href="/#pricing">Pricing</a></li>
       </ul>
     </div>
     <div>

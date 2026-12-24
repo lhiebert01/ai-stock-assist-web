@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import Stripe from 'stripe';
-import { createClient } from '@supabase/supabase-js';
+import type Stripe from 'stripe';
+import { APP, EARLIER_PACKS, PACK_ANALYSES } from '../shared/plans.js';
+import { getDb, getStripe, must, syncSubscription } from './_lib/billing.js';
 
 export const config = {
   api: { bodyParser: false },
@@ -14,95 +15,77 @@ async function getRawBody(req: VercelRequest): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
-// Credit amounts per plan
-const PLAN_CREDITS: Record<string, number> = {
-  starter: 20,
-  pro: 50,
-};
+const idOf = (x: any): string | null => (typeof x === 'string' ? x : x?.id ?? null);
 
-// Price amounts in cents
-const PLAN_PRICES: Record<string, number> = {
-  starter: 499,
-  pro: 999,
-};
+/** Which subscription an invoice belongs to, in the older and the newer event formats. */
+const invoiceSubscription = (inv: any) =>
+  idOf(inv.subscription) ?? idOf(inv.parent?.subscription_details?.subscription);
+
+/**
+ * App gate: the shared PIGENAI Stripe account delivers EVERY app's events here, and sibling apps use
+ * the same metadata keys. Ours carry `app`; checkouts opened before Dec 23, 2026 carry only our URLs.
+ */
+export function packCredits(session: Stripe.Checkout.Session): { credits: number; earlier: boolean } | null {
+  const m = session.metadata || {};
+  if (m.app) return m.app === APP && m.item === 'pack' ? { credits: PACK_ANALYSES, earlier: false } : null;
+  const urls = `${session.success_url || ''} ${session.cancel_url || ''}`;
+  const credits = Object.hasOwn(EARLIER_PACKS, m.planId || '') ? EARLIER_PACKS[m.planId] : 0;
+  return /\/\/(www\.)?aistockassist\.com/.test(urls) && credits ? { credits, earlier: true } : null;
+}
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method not allowed' });
-  }
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
-  const stripeKey = process.env.STRIPE_SECRET_KEY;
-  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+  const stripe = getStripe();
+  const db = getDb();
+  const secret = process.env.STRIPE_WEBHOOK_SECRET;
   const sig = req.headers['stripe-signature'];
-
-  if (!stripeKey || !sig || !webhookSecret) {
-    return res.status(400).send('Missing configuration');
-  }
-
-  const stripe = new Stripe(stripeKey);
-  const supabaseAdmin = createClient(
-    process.env.VITE_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
+  if (!stripe || !db || !sig || !secret) return res.status(400).send('Missing configuration');
 
   let event: Stripe.Event;
   try {
-    const rawBody = await getRawBody(req);
-    event = stripe.webhooks.constructEvent(rawBody, sig, webhookSecret);
+    event = stripe.webhooks.constructEvent(await getRawBody(req), sig, secret);
   } catch (err: any) {
-    console.error(`Webhook Error: ${err.message}`);
-    return res.status(400).send(`Webhook Error: ${err.message}`);
+    console.error(`Webhook signature error: ${err.message}`);
+    return res.status(400).send('Invalid signature');
   }
 
+  // Anything thrown below answers 500, and Stripe delivers the event again. Every step is safe to repeat.
   try {
-    if (event.type === 'checkout.session.completed') {
-      const session = event.data.object as Stripe.Checkout.Session;
-
-      // App gate: the shared PIGENAI Stripe account delivers EVERY app's
-      // events here, and sibling apps (AEO Analyzers) use the same metadata
-      // keys (userId/planId) — without this check a foreign purchase with an
-      // unknown planId would fall through to the 20-credit default. Only
-      // sessions this app created carry our domain in their URLs.
-      const urls = `${session.success_url || ''} ${session.cancel_url || ''}`;
-      if (!urls.includes('aistockassist.com')) {
-        console.log(`Ignoring foreign-app event ${event.id} (${urls.trim().slice(0, 80)})`);
-        return res.json({ received: true });
-      }
-
-      const userId = session.metadata?.userId;
-      const planId = session.metadata?.planId || 'starter';
-
-      if (userId) {
-        const creditsToAdd = PLAN_CREDITS[planId] || 20;
-        const priceCents = PLAN_PRICES[planId] || 499;
-
-        // Get current profile
-        const { data: profile } = await supabaseAdmin
-          .from('user_profiles')
-          .select('credits_remaining, credits_lifetime, total_purchases, total_spent_cents')
-          .eq('id', userId)
-          .single();
-
-        if (profile) {
-          await supabaseAdmin
-            .from('user_profiles')
-            .update({
-              credits_remaining: (profile.credits_remaining || 0) + creditsToAdd,
-              credits_lifetime: (profile.credits_lifetime || 0) + creditsToAdd,
-              total_purchases: (profile.total_purchases || 0) + 1,
-              total_spent_cents: (profile.total_spent_cents || 0) + priceCents,
-              stripe_customer_id: session.customer as string,
-            })
-            .eq('id', userId);
-
-          console.log(`Added ${creditsToAdd} credits to user ${userId} (${planId})`);
+    let result = 'ignored';
+    switch (event.type) {
+      case 'checkout.session.completed': {
+        const s = event.data.object as Stripe.Checkout.Session;
+        if (s.mode === 'subscription') {
+          const id = idOf(s.subscription);
+          if (s.metadata?.app === APP && id) result = await syncSubscription(stripe, db, id);
+          break;
         }
+        const pack = packCredits(s);
+        if (!pack || s.payment_status !== 'paid') break;
+        if (!s.metadata?.userId) throw new Error(`paid session ${s.id} has no account`);
+        const added = await must(db.rpc('grant_pack', {
+          p_user: s.metadata.userId, p_session: s.id, p_credits: pack.credits,
+          p_cents: s.amount_total ?? 0, p_customer: idOf(s.customer), p_legacy: pack.earlier,
+        }));
+        result = added ? `pack +${pack.credits}` : 'pack already applied';
+        break;
       }
+      case 'invoice.paid':
+      case 'invoice.payment_failed': {
+        const id = invoiceSubscription(event.data.object);
+        if (id) result = await syncSubscription(stripe, db, id);
+        break;
+      }
+      case 'customer.subscription.updated':
+      case 'customer.subscription.deleted':
+        result = await syncSubscription(stripe, db, (event.data.object as Stripe.Subscription).id);
+        break;
     }
-
-    res.json({ received: true });
+    console.log(`webhook ${event.type} ${event.id}: ${result}`);
+    res.json({ received: true, result });
   } catch (error: any) {
-    console.error('Webhook Processing Error:', error);
+    console.error(`webhook ${event.type} ${event.id} FAILED:`, error?.message);
     res.status(500).send('Internal Server Error');
   }
 }

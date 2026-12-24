@@ -24,6 +24,9 @@ export default function SavedAnalysisView({ entry, onBack, onReanalyze }: SavedA
   const comparativeAnalysis = entry.comparative_analysis || null;
   const tickers = Array.isArray(entry.tickers) ? entry.tickers : [entry.tickers];
 
+  // Reports saved before plans existed all included the comparison.
+  const compare = snapshots.length < 2 || comparativeAnalysis !== null || new Date(entry.created_at) < new Date('2026-12-25');
+
   const dateStr = new Date(entry.created_at).toLocaleDateString('en-US', {
     weekday: 'short',
     month: 'short',
@@ -92,10 +95,11 @@ export default function SavedAnalysisView({ entry, onBack, onReanalyze }: SavedA
           recommendations={recommendations}
           methodology={methodology}
           comparativeAnalysis={comparativeAnalysis}
+          compare={compare}
         />
 
         {/* Comparison Table */}
-        {snapshots.length >= 2 && (
+        {snapshots.length >= 2 && compare && (
           <ComparisonTable
             snapshots={snapshots}
             comparativeAnalysis={comparativeAnalysis}

@@ -1,12 +1,12 @@
 import { motion } from 'motion/react';
 import {
   TrendingUp, BarChart3, Brain, Shield, Zap, ArrowRight,
-  CheckCircle2, ChevronDown, Sparkles, LineChart, DollarSign,
+  CheckCircle2, ChevronDown, Sparkles, LineChart,
   BookOpen, ExternalLink, Globe,
 } from 'lucide-react';
 import SEO from './SEO';
 import { getSoftwareApplicationJsonLd, getFAQJsonLd } from '../lib/json-ld';
-import { CREDIT_PACKS } from '../types/user';
+import PlanCards from './PlanCards';
 
 const blogEpisodes = [
   { ep: 0, emoji: '💎', title: 'The Diamond in the Brook', hook: 'The "acres of diamonds" parable — investment opportunities are already in public markets.', url: 'https://lindsayhiebert.substack.com/p/episode-0-the-diamond-in-the-brook' },
@@ -41,6 +41,7 @@ const ecosystem = [
 
 interface LandingProps {
   onGetStarted: () => void;
+  onSeePlans: () => void;
 }
 
 const features = [
@@ -62,7 +63,7 @@ const features = [
   {
     icon: <Zap className="w-6 h-6" />,
     title: 'Multi-Stock Compare',
-    desc: 'Analyze up to 10 stocks side-by-side. AI identifies the best opportunity and stocks to avoid.',
+    desc: 'Weigh up to 10 companies side by side, with every metric in one table and an AI comparison. Included with Pro.',
   },
   {
     icon: <Shield className="w-6 h-6" />,
@@ -77,7 +78,7 @@ const features = [
 ];
 
 const faqs = [
-  { question: 'Is AI Stock Assist free?', answer: 'You get 3 free analyses when you sign up. After that, purchase analysis packs starting at $4.99 for 20 analyses.' },
+  { question: 'Is AI Stock Assist free?', answer: 'You get 3 free analyses when you sign up, with no card needed. After that, choose a one-time pack of 5 analyses for $9.99, the Investor plan at $19 per month for 15 analyses each month, or the Pro plan at $39 per month for 40 analyses each month plus Multi-Stock Compare. Annual billing gives you two months free.' },
   { question: 'What AI powers the analysis?', answer: 'We use frontier AI models with a redundant backup provider for consistent availability.' },
   { question: 'How accurate are the recommendations?', answer: 'Our AI analyzes real financial data from Yahoo Finance including cash flow, balance sheet, and valuation metrics. Recommendations are data-driven, not predictions. Always do your own due diligence.' },
   { question: 'Can I export my analysis?', answer: 'Yes. Export any analysis as a formatted Word document with all metrics, charts, and AI recommendations included.' },
@@ -90,7 +91,7 @@ const stats = [
   { value: '10', label: 'Stocks at Once' },
 ];
 
-export default function MarketingLanding({ onGetStarted }: LandingProps) {
+export default function MarketingLanding({ onGetStarted, onSeePlans }: LandingProps) {
   return (
     <>
       <SEO jsonLd={[getSoftwareApplicationJsonLd(), getFAQJsonLd(faqs)]} />
@@ -241,76 +242,14 @@ export default function MarketingLanding({ onGetStarted }: LandingProps) {
       </section>
 
       {/* Pricing */}
-      <section className="max-w-4xl mx-auto px-4 sm:px-6 py-20">
-        <div className="text-center mb-12">
+      <section id="plans" className="max-w-6xl mx-auto px-4 sm:px-6 py-20">
+        <div className="text-center mb-10">
           <h2 className="text-3xl sm:text-4xl font-bold mb-4">Simple, Transparent Pricing</h2>
-          <p className="text-[var(--color-text-secondary)] text-lg">
-            Start free. Pay only when you need more analyses.
+          <p className="text-[var(--color-text-secondary)] text-lg max-w-2xl mx-auto">
+            For serious self-directed investors who want a disciplined, repeatable fundamental review before they act.
           </p>
         </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 max-w-2xl mx-auto mb-8">
-          {CREDIT_PACKS.map((pack) => (
-            <motion.div
-              key={pack.id}
-              whileHover={{ y: -4 }}
-              className={`relative bg-[var(--color-surface-2)] border rounded-2xl p-8 ${
-                pack.popular
-                  ? 'border-[var(--color-accent)] ring-2 ring-[var(--color-accent)]/20'
-                  : 'border-[var(--color-border)]'
-              }`}
-            >
-              {pack.popular && (
-                <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-1 bg-[var(--color-accent)] text-[var(--color-surface-0)] text-[10px] font-bold rounded-full uppercase tracking-widest">
-                  Best Value
-                </div>
-              )}
-              <div className="mb-6">
-                <h3 className="text-xl font-bold mb-1">{pack.name}</h3>
-                <p className="text-sm text-[var(--color-text-muted)]">{pack.tagline}</p>
-              </div>
-              <div className="flex items-baseline gap-1 mb-6">
-                <span className="text-4xl font-bold">${pack.price}</span>
-                <span className="text-[var(--color-text-muted)]">one-time</span>
-              </div>
-              <ul className="space-y-3 mb-8">
-                <li className="flex items-center gap-2 text-sm">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>{pack.analyses} stock analyses</span>
-                </li>
-                <li className="flex items-center gap-2 text-sm">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>{pack.pricePerAnalysis} per analysis</span>
-                </li>
-                <li className="flex items-center gap-2 text-sm">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>AI recommendations included</span>
-                </li>
-                <li className="flex items-center gap-2 text-sm">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>Word export included</span>
-                </li>
-              </ul>
-              <button
-                onClick={onGetStarted}
-                className={`w-full py-3.5 rounded-xl font-bold transition-all flex items-center justify-center gap-2 ${
-                  pack.popular
-                    ? 'bg-[var(--color-accent)] text-[var(--color-surface-0)] hover:brightness-110'
-                    : 'bg-[var(--color-surface-3)] text-white hover:bg-[var(--color-border-light)]'
-                }`}
-              >
-                <DollarSign className="w-5 h-5" />
-                Get {pack.name}
-              </button>
-            </motion.div>
-          ))}
-        </div>
-
-        <div className="text-center">
-          <p className="text-sm text-[var(--color-text-muted)]">
-            All plans include 3 free analyses to start. No subscription — buy only what you need.
-          </p>
-        </div>
+        <PlanCards onChoose={(item) => (item === 'free' ? onGetStarted() : onSeePlans())} />
       </section>
 
       {/* Methodology Deep-Dive */}

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { Clock, Info } from 'lucide-react';
 import type { TimingData, StockSnapshot, Methodology } from '../types/stock';
-import { getRecommendation } from '../services/stockApi';
+import { getTiming } from '../services/stockApi';
 import {
   headerView, cardSignals, ENTRY_ZONE_LABEL, BETA_TOOLTIP,
   CARD1_TITLE, CARD1_LEADIN, CARD1_COUNTER, CARD2_TITLE, CARD2_COUNTER, PANEL_INTRO,
@@ -117,7 +117,7 @@ export default function TimingPanel({ timing, snapshot, methodology }: TimingPan
   async function refetch(date: string | null) {
     setBusy(true);
     try {
-      const rec = await getRecommendation(snapshot, methodology, undefined, date ? { date } : null);
+      const rec = await getTiming(snapshot, methodology, date ? { date } : null);
       setOverride(rec.timing ?? null);
     } catch { /* keep current panel */ }
     setBusy(false);

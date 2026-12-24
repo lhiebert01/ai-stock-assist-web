@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { TrendingUp, Heart, ExternalLink, Mail } from 'lucide-react';
 
-type View = 'landing' | 'analyzer' | 'discovery' | 'watchlist' | 'history' | 'payments' | 'admin' | 'auth' | 'learn' | 'metrics' | 'privacy' | 'terms' | 'reset-password';
+type View = 'landing' | 'analyzer' | 'discovery' | 'watchlist' | 'history' | 'pricing' | 'admin' | 'auth' | 'learn' | 'metrics' | 'privacy' | 'terms' | 'reset-password';
 
 interface FooterProps {
   onNavigate: (view: View) => void;
@@ -73,7 +73,7 @@ export default function Footer({ onNavigate }: FooterProps) {
               <li><button onClick={() => onNavigate('landing')} className="text-[var(--color-text-secondary)] hover:text-white transition-colors">Home</button></li>
               <li><button onClick={() => onNavigate('analyzer')} className="text-[var(--color-text-secondary)] hover:text-white transition-colors">Analyze Stocks</button></li>
               <li><button onClick={() => onNavigate('discovery')} className="text-[var(--color-text-secondary)] hover:text-white transition-colors">Stock Discovery</button></li>
-              <li><button onClick={() => onNavigate('payments')} className="text-[var(--color-text-secondary)] hover:text-white transition-colors">Buy Credits</button></li>
+              <li><button onClick={() => onNavigate('pricing')} className="text-[var(--color-text-secondary)] hover:text-white transition-colors">Pricing</button></li>
             </ul>
           </div>
 

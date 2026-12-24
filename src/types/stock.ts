@@ -1,3 +1,4 @@
+import type { Balance } from './user';
 export interface StockSnapshot {
   ticker: string;
   name: string;
@@ -157,6 +158,9 @@ export interface CreditsInfo {
   enforced: boolean;
   charged: number;
   remaining: number | null;
+  /** This run includes Multi-Stock Compare. */
+  compare?: boolean;
+  balance?: Balance;
 }
 
 export interface WatchlistEntry {

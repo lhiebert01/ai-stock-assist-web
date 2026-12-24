@@ -1,3 +1,5 @@
+import { PRICES } from '../../shared/plans.js';
+
 const SITE_URL = 'https://aistockassist.com';
 
 export function getOrganizationJsonLd() {
@@ -29,8 +31,8 @@ export function getSoftwareApplicationJsonLd() {
       '@type': 'AggregateOffer',
       priceCurrency: 'USD',
       lowPrice: '0',
-      highPrice: '9.99',
-      offerCount: '3',
+      highPrice: String(Math.max(...Object.values(PRICES).map((p) => p.cents)) / 100),
+      offerCount: String(Object.keys(PRICES).length + 1),
     },
   };
 }

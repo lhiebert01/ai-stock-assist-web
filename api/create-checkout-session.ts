@@ -1,5 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import Stripe from 'stripe';
+import type Stripe from 'stripe';
+import { APP, PRICES, type PriceKey } from '../shared/plans.js';
+import {
+  ensureCustomer, getDb, getStripe, openSubscriptions, requireUser, resolvePrice, returnOrigin,
+} from './_lib/billing.js';
 
 const CHALLENGE_REF_RE = /^[A-Za-z0-9]{4,12}$/;
 
@@ -36,50 +40,62 @@ export function withChallengeRef(
   return out;
 }
 
+/**
+ * Start a Stripe Checkout for the pack or a plan. The customer always confirms on Stripe's page; this
+ * never charges a saved card. Body: { item: 'pack' | 'investor_month' | 'investor_year' | ... }.
+ */
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method not allowed' });
-  }
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
-  const { planId, userId, email, returnUrl } = req.body;
-  const stripeKey = process.env.STRIPE_SECRET_KEY;
-
-  if (!stripeKey) {
-    return res.status(500).json({ error: 'Stripe not configured' });
-  }
-
-  const stripe = new Stripe(stripeKey);
+  const stripe = getStripe();
+  const db = getDb();
+  if (!stripe || !db) return res.status(500).json({ error: 'Payments are not configured' });
 
   try {
-    const priceId =
-      planId === 'pro'
-        ? process.env.VITE_STRIPE_PRICE_ID_PRO
-        : process.env.VITE_STRIPE_PRICE_ID_STARTER;
+    const item = req.body?.item as PriceKey;
+    if (!Object.hasOwn(PRICES, item || '')) {
+      // Includes pages left open since before the new price list.
+      return res.status(400).json({ error: 'Please refresh the page to see the current plans.' });
+    }
+    const user = await requireUser(req, db);
+    if (!user) return res.status(401).json({ error: 'Please sign in to continue.' });
 
-    if (!priceId) {
-      throw new Error(`Price ID for plan '${planId}' is not configured.`);
+    const customer = await ensureCustomer(stripe, db, user);
+    const { plan } = PRICES[item];
+    if (plan) {
+      if ((await openSubscriptions(stripe, customer)).length > 0) {
+        return res.status(409).json({
+          error: 'You already have a plan. Change it from your billing page.',
+          manageBilling: true,
+        });
+      }
+      // A checkout left open in another tab could start a second plan: close it.
+      const open = await stripe.checkout.sessions.list({ customer, status: 'open', limit: 20 });
+      for (const s of open.data) {
+        if (s.mode === 'subscription' && s.metadata?.app === APP) await stripe.checkout.sessions.expire(s.id);
+      }
     }
 
-    const appUrl = returnUrl || process.env.VITE_APP_URL || 'https://aistockassist.com';
-
+    const origin = returnOrigin(req);
+    const metadata = { app: APP, userId: user.id, item };
     const session = await stripe.checkout.sessions.create(
       withChallengeRef(
         {
+          mode: plan ? 'subscription' : 'payment',
+          customer,
           payment_method_types: ['card'],
-          line_items: [{ price: priceId, quantity: 1 }],
-          mode: 'payment',
-          success_url: `${appUrl}/?session_id={CHECKOUT_SESSION_ID}`,
-          cancel_url: `${appUrl}`,
-          customer_email: email,
-          metadata: { userId, planId },
+          line_items: [{ price: await resolvePrice(stripe, item), quantity: 1 }],
+          success_url: `${origin}/?session_id={CHECKOUT_SESSION_ID}&bought=${item}`,
+          cancel_url: `${origin}/#pricing`,
+          metadata,
+          ...(plan ? { subscription_data: { metadata } } : { payment_intent_data: { metadata } }),
         },
         req.headers.cookie
       )
     );
-
-    res.json({ sessionId: session.id, url: session.url });
+    res.json({ url: session.url });
   } catch (error: any) {
-    console.error('Stripe Error:', error);
-    res.status(500).json({ error: error.message });
+    console.error('Checkout error:', error?.message);
+    res.status(500).json({ error: 'Checkout could not be started. Nothing was charged. Please try again.' });
   }
 }

@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import { Loader2 } from 'lucide-react';
 import { supabase } from './supabase';
-import type { AppUser, UserProfile } from './types/user';
+import { analysesLeft, withBalance, type AppUser, type Balance, type UserProfile } from './types/user';
+import { fetchBalance } from './services/billing';
+import { PACK_ANALYSES, PLAN_NAMES, PRICES, type PriceKey } from '../shared/plans.js';
 
 import Navbar from './components/Navbar';
 import MarketingLanding from './components/MarketingLanding';
@@ -10,7 +12,7 @@ import StockAnalyzer from './components/StockAnalyzer';
 import StockDiscovery from './components/StockDiscovery';
 import WatchlistPage from './components/WatchlistPage';
 import AnalysisHistory from './components/AnalysisHistory';
-import Payments from './components/Payments';
+import Pricing from './components/Pricing';
 import AdminDashboard from './components/AdminDashboard';
 import LearnPage from './components/LearnPage';
 import PrivacyPolicy from './components/PrivacyPolicy';
@@ -21,7 +23,7 @@ import Footer from './components/Footer';
 import { healthCheck } from './services/stockApi';
 import { track, trackOnce } from './lib/analytics';
 
-type View = 'landing' | 'analyzer' | 'discovery' | 'watchlist' | 'history' | 'payments' | 'admin' | 'auth' | 'learn' | 'metrics' | 'privacy' | 'terms' | 'reset-password';
+type View = 'landing' | 'analyzer' | 'discovery' | 'watchlist' | 'history' | 'pricing' | 'admin' | 'auth' | 'learn' | 'metrics' | 'privacy' | 'terms' | 'reset-password';
 
 export default function App() {
   const [user, setUser] = useState<AppUser | null>(null);
@@ -53,7 +55,10 @@ export default function App() {
           setView('reset-password');
         } else {
           // Use functional update to read CURRENT view (not stale closure value)
-          setView(curr => (curr === 'auth' || curr === 'landing') ? 'analyzer' : curr);
+          // Someone who signed in to buy goes back to the plans.
+          const toPlans = sessionStorage.getItem('after_auth') === 'pricing';
+          if (toPlans) sessionStorage.removeItem('after_auth');
+          setView(curr => toPlans ? 'pricing' : (curr === 'auth' || curr === 'landing') ? 'analyzer' : curr);
         }
 
         // Load profile outside the lock — use setTimeout to break out of the callback
@@ -62,7 +67,7 @@ export default function App() {
         setUser(null);
         setUserProfile(null);
         // Use functional update to read CURRENT view
-        setView(curr => (curr !== 'landing' && curr !== 'privacy' && curr !== 'terms' && curr !== 'learn' && curr !== 'metrics' && curr !== 'reset-password') ? 'landing' : curr);
+        setView(curr => (curr !== 'landing' && curr !== 'pricing' && curr !== 'auth' && curr !== 'privacy' && curr !== 'terms' && curr !== 'learn' && curr !== 'metrics' && curr !== 'reset-password') ? 'landing' : curr);
       }
       setIsAuthReady(true);
     });
@@ -77,7 +82,8 @@ export default function App() {
   }, []);
 
   // ── Profile loader ─────────────────────────────────────────
-  async function loadProfile(appUser: AppUser) {
+  async function loadProfile(appUser: AppUser): Promise<UserProfile | null> {
+    let loaded: UserProfile | null = null;
     try {
       // Wait for auth token to settle before querying
       await new Promise(resolve => setTimeout(resolve, 500));
@@ -103,6 +109,7 @@ export default function App() {
         console.log('[Profile] Insert result:', { newProfile, insertError });
         if (newProfile) {
           setUserProfile(newProfile);
+          loaded = newProfile;
           // GOAL 1 — a profile row is created exactly once, on the first sign-in
           // of a brand-new account, for both Google and email paths.
           trackOnce('signup');
@@ -110,12 +117,15 @@ export default function App() {
       } else if (error) {
         console.error('[Profile] Unexpected error:', JSON.stringify(error));
       } else if (profile) {
-        console.log('[Profile] Loaded successfully:', profile.credits_remaining, 'credits');
-        setUserProfile(profile);
+        // The database works out what is usable now (monthly reset, ended plan).
+        loaded = withBalance(profile, await fetchBalance());
+        console.log('[Profile] Loaded successfully:', analysesLeft(loaded), 'analyses');
+        setUserProfile(loaded);
       }
     } catch (err) {
       console.error('[Profile] Exception:', err);
     }
+    return loaded;
   }
 
   // ── Navigation ─────────────────────────────────────────────
@@ -142,9 +152,12 @@ export default function App() {
   // AnalysisHistory; the section part routes here). Unknown hashes (in-page
   // guide anchors like #choosing-a-lens) are left alone.
   useEffect(() => {
-    const sections: View[] = ['landing', 'analyzer', 'discovery', 'watchlist', 'history', 'payments', 'learn', 'metrics', 'privacy', 'terms'];
+    const sections: View[] = ['landing', 'analyzer', 'discovery', 'watchlist', 'history', 'pricing', 'learn', 'metrics', 'privacy', 'terms'];
+    // /pricing is a shareable address; inside the app the view is #pricing.
+    if (window.location.pathname === '/pricing') window.history.replaceState({}, '', `/${window.location.search}#pricing`);
     const onHash = () => {
-      const section = window.location.hash.slice(1).split('/')[0] as View;
+      const name = window.location.hash.slice(1).split('/')[0];
+      const section = (name === 'payments' ? 'pricing' : name) as View; // older links
       if (section && sections.includes(section)) {
         setView((curr) => {
           if (curr !== section) {
@@ -172,21 +185,15 @@ export default function App() {
     navigateTo('analyzer');
   };
 
-  const refreshProfile = async () => {
-    if (user) await loadProfile(user);
-  };
-
-  const deductCredits = async (count: number = 1, serverRemaining: number | null = null) => {
+  const deductCredits = async (count: number = 1, balance: Balance | null = null) => {
     // Credits are charged ONLY by the backend, with the server key (ai-stock-render
     // api/lib/credits.py). The browser never writes credits: signed-in users have no
     // UPDATE privilege on credits_remaining (migration 20261122_credits_server_only).
     // Here we only sync local state and record analytics.
     const firstRun = (userProfile?.analyses_total_lifetime || 0) === 0;
-    if (serverRemaining != null) {
-      console.log('[Credits] Server-enforced charge — remaining:', serverRemaining);
+    if (balance) {
       setUserProfile(prev => prev ? {
-        ...prev,
-        credits_remaining: serverRemaining,
+        ...withBalance(prev, balance),
         analyses_total_lifetime: (prev.analyses_total_lifetime || 0) + count,
       } : null);
     } else if (user) {
@@ -211,14 +218,26 @@ export default function App() {
       // GOAL 3 — Stripe returned the buyer here with a session_id, and the URL is
       // stripped immediately after, so this fires once per completed checkout.
       track('purchase');
-      setPaymentMessage('Payment successful! Your credits are being added...');
+      const bought = params.get('bought') as PriceKey | null;
+      const before = Number(sessionStorage.getItem('credits_before') ?? 'NaN');
+      setPaymentMessage('Thank you. Adding your purchase to your account...');
       setView('analyzer');
-      // Refresh profile after webhook has time to process
-      setTimeout(() => {
-        refreshProfile();
-        setPaymentMessage('Credits added! Thank you for your purchase.');
-        setTimeout(() => setPaymentMessage(null), 5000);
-      }, 3000);
+      void (async () => {
+        // Say it arrived only once the account shows it.
+        const plan = bought && PRICES[bought]?.plan;
+        for (let i = 0; i < 12; i++) {
+          const p = await loadProfile(user);
+          if (plan ? p?.active_plan === plan : p && p.credits_remaining > before) {
+            setPaymentMessage(plan
+              ? `Your ${PLAN_NAMES[plan]} plan is on. You have ${analysesLeft(p)} analyses available.`
+              : `Your ${PACK_ANALYSES} analyses are on your account. You have ${analysesLeft(p)} available.`);
+            setTimeout(() => setPaymentMessage(null), 10000);
+            return;
+          }
+          await new Promise((r) => setTimeout(r, 2000));
+        }
+        setPaymentMessage('Your payment was received. If your new balance is not showing yet, refresh this page in a minute.');
+      })();
     }
   }, [user]);
 
@@ -257,7 +276,10 @@ export default function App() {
 
       <main className="flex-1">
         {view === 'landing' && (
-          <MarketingLanding onGetStarted={() => navigateTo(user ? 'analyzer' : 'auth')} />
+          <MarketingLanding
+            onGetStarted={() => navigateTo(user ? 'analyzer' : 'auth')}
+            onSeePlans={() => navigateTo('pricing')}
+          />
         )}
 
         {view === 'auth' && !user && (
@@ -285,7 +307,7 @@ export default function App() {
             userId={user.id}
             userProfile={userProfile}
             onCreditsUsed={deductCredits}
-            onNeedCredits={() => navigateTo('payments')}
+            onSeePlans={() => navigateTo('pricing')}
             initialTickers={analyzerInput}
           />
         )}
@@ -302,12 +324,12 @@ export default function App() {
           <AnalysisHistory key={viewEpoch} user={user} onReanalyze={handleDiscoveryAnalyze} />
         )}
 
-        {view === 'payments' && (
-          <Payments
+        {view === 'pricing' && (
+          <Pricing
             user={user}
             userProfile={userProfile}
-            onAuthRequired={() => navigateTo('auth')}
-            onBack={() => navigateTo('analyzer')}
+            onAuthRequired={() => { sessionStorage.setItem('after_auth', 'pricing'); navigateTo('auth'); }}
+            onAnalyze={() => navigateTo('analyzer')}
           />
         )}
 

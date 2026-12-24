@@ -1,7 +1,7 @@
 {
   "name": "AI Stock Assist",
   "short_name": "StockAssist",
-  "description": "AI-powered stock analysis with Google Gemini",
+  "description": "AI-powered stock analysis for self-directed investors",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0a0e1a",

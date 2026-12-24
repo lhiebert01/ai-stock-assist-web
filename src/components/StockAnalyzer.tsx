@@ -4,7 +4,9 @@ import { Search, Loader2, BarChart3, BookOpen, Sparkles, X, AlertCircle, HelpCir
 import { frameworkLabel, FRAMEWORK_EXPLAINERS } from '../lib/formatters';
 import { CHOOSING_A_LENS } from '../lib/metricsDictionary';
 import type { StockSnapshot, AIRecommendation, Methodology } from '../types/stock';
-import type { UserProfile } from '../types/user';
+import { analysesLeft, canCompare, type Balance, type UserProfile } from '../types/user';
+import { startCheckout } from '../services/billing';
+import { PACK_ANALYSES, PRICES, dollars } from '../../shared/plans.js';
 import { analyzeStocks, getRecommendation, getComparativeAnalysis, validateSymbols, friendlyErrorMessage } from '../services/stockApi';
 import type { SymbolFinding } from '../types/stock';
 import { SEGMENT_ALIASES } from '../lib/symbols';
@@ -20,13 +22,13 @@ import ReportActions from './ReportActions';
 interface StockAnalyzerProps {
   userId: string;
   userProfile: UserProfile | null;
-  /** serverRemaining is set when the backend enforced/charged credits itself. */
-  onCreditsUsed: (count: number, serverRemaining?: number | null) => void;
-  onNeedCredits: () => void;
+  /** The balance the server reported after charging. */
+  onCreditsUsed: (count: number, balance?: Balance | null) => void;
+  onSeePlans: () => void;
   initialTickers?: string;
 }
 
-export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onNeedCredits, initialTickers = '' }: StockAnalyzerProps) {
+export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSeePlans, initialTickers = '' }: StockAnalyzerProps) {
   const [input, setInput] = useState(initialTickers);
   const [methodology, setMethodology] = useState<Methodology>('Growth & Quality');
   const [loading, setLoading] = useState(false);
@@ -41,6 +43,10 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onNe
   // Pre-flight findings (batch validation directive): ONE panel listing every
   // non-valid symbol with its per-item action — never fail-fast one at a time.
   const [findings, setFindings] = useState<SymbolFinding[]>([]);
+  // Set when a request needs more analyses than the account has: nothing runs.
+  const [shortBy, setShortBy] = useState<{ needed: number; have: number } | null>(null);
+  const [useEarlier, setUseEarlier] = useState(false);
+  const [compareOn, setCompareOn] = useState(false); // did THIS run include Multi-Stock Compare
   const [glossaryOpen, setGlossaryOpen] = useState(false);
   const [frameworkInfoOpen, setFrameworkInfoOpen] = useState(false);
   // Watchlist state — undefined until loaded; null when the table isn't live yet
@@ -66,7 +72,10 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onNe
     }
   };
 
-  const credits = userProfile?.credits_remaining ?? 0;
+  const credits = analysesLeft(userProfile);
+  // On the Investor plan the monthly allowance is always used first, so spending earlier credits on
+  // Multi-Stock Compare is the user's own choice.
+  const mustChoose = userProfile?.active_plan === 'investor' && canCompare(userProfile);
 
   const handleAnalyze = async (tickersOverride?: string[]) => {
     const tickers = (tickersOverride ?? input
@@ -77,6 +86,7 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onNe
       .slice(0, 10);
 
     if (tickers.length === 0) return;
+    setShortBy(null);
 
     // ── Batch pre-flight (one pass, ALL findings) ─────────────────────
     // Classifies every symbol before any analysis or credit spend:
@@ -113,10 +123,11 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onNe
     }
     setFindings([]);
 
-    if (credits < tickers.length) {
+    const distinct = [...new Set(tickers)];
+    if (credits < distinct.length) {
       setLoading(false);
       setLoadingStep('');
-      onNeedCredits();
+      setShortBy({ needed: distinct.length, have: credits });
       return;
     }
 
@@ -131,18 +142,22 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onNe
     try {
       // Step 1: Fetch snapshots
       setLoadingStep(`Analyzing ${tickers.join(', ')}...`);
-      const result = await analyzeStocks(tickers, methodology);
+      const result = await analyzeStocks(distinct, methodology, canCompare(userProfile, distinct.length) && (!mustChoose || useEarlier));
+      const compare = result.snapshots.length < 2 || result.credits?.compare === true;
+      setCompareOn(compare);
+      // Show the new balance at once: the server has already charged for this run.
+      if (result.snapshots.length > 0) onCreditsUsed(result.snapshots.length, result.credits?.balance ?? null);
       setSnapshots(result.snapshots);
       if (result.errors.length > 0) {
         setErrors(result.errors.map((e) => `${e.ticker}: ${e.error}`));
         if (result.snapshots.length > 0 && result.errors.length > 0) {
-          setErrors(prev => [...prev, `No credits used for failed tickers. Only ${result.snapshots.length} credit${result.snapshots.length === 1 ? '' : 's'} will be deducted.`]);
+          setErrors(prev => [...prev, `Tickers that could not be completed were not counted. This run used ${result.snapshots.length} ${result.snapshots.length === 1 ? 'analysis' : 'analyses'}.`]);
         }
       }
 
       // If no stocks succeeded, don't deduct anything
       if (result.snapshots.length === 0) {
-        setErrors(prev => [...prev, 'No credits were used since no tickers could be analyzed.']);
+        setErrors(prev => [...prev, 'Nothing was charged, since no tickers could be analyzed.']);
         return;
       }
 
@@ -151,7 +166,7 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onNe
       // Line instead (WO-ASA-002.19).
       let comparativeText: string | null = null; // kept ONLY for the history save
       let plainSummaryText: string | null = null;
-      if (result.snapshots.length >= 1) {
+      if (compare) {
         setLoadingStep(result.snapshots.length >= 2 ? 'Generating comparative analysis...' : 'Writing the Bottom Line...');
         const comp = await getComparativeAnalysis(result.snapshots, methodology);
         setComparativeAnalysis(comp.analysis || null);
@@ -176,17 +191,13 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onNe
         }
       }
 
-      // Sync credits — server-enforced charge wins over the legacy client write
-      const serverRemaining = result.credits?.enforced ? result.credits.remaining : null;
-      onCreditsUsed(result.snapshots.length, serverRemaining);
-
       // Low-credit nudge: warn BEFORE the user hits the 0-credit wall
-      const remainingNow = serverRemaining ?? Math.max(0, credits - result.snapshots.length);
+      const remainingNow = result.credits?.remaining ?? Math.max(0, credits - result.snapshots.length);
       if (remainingNow <= 2) {
         setNotices((prev) => [...prev,
           remainingNow === 0
-            ? 'That was your last credit — top up to keep analyzing.'
-            : `Heads up: ${remainingNow} analysis credit${remainingNow === 1 ? '' : 's'} left.`,
+            ? 'That was your last available analysis. Choose a plan or add a pack to continue.'
+            : `You have ${remainingNow} ${remainingNow === 1 ? 'analysis' : 'analyses'} available.`,
         ]);
       }
 
@@ -219,10 +230,9 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onNe
         ]);
       }
     } catch (err) {
-      // 402 = server-side credit gate — send the user to the credits page
+      // 402 = the server refused before running anything
       if ((err as { status?: number })?.status === 402) {
-        setErrors([(err as Error).message.replace('INSUFFICIENT_CREDITS: ', '')]);
-        onNeedCredits();
+        setShortBy({ needed: distinct.length, have: Number(/you have (\d+)/.exec((err as Error).message)?.[1] ?? 0) });
         return;
       }
       setErrors([friendlyErrorMessage(err, 'Analysis failed', tickers)]);
@@ -277,7 +287,7 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onNe
         <div className="text-center mb-6">
           <h1 className="text-2xl sm:text-3xl font-bold mb-2">Stock Analysis</h1>
           <p className="text-[var(--color-text-secondary)] text-sm">
-            Enter up to 10 tickers separated by spaces or commas
+            Enter up to 10 tickers separated by spaces or commas. Each one uses 1 analysis.
           </p>
         </div>
 
@@ -302,6 +312,13 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onNe
             Analyze
           </button>
         </div>
+
+        {mustChoose && (
+          <label className="flex items-center justify-center gap-2 mb-4 text-sm text-[var(--color-text-primary)] cursor-pointer">
+            <input type="checkbox" checked={useEarlier} onChange={(e) => setUseEarlier(e.target.checked)} className="w-4 h-4 accent-[var(--color-accent)]" />
+            Include Multi-Stock Compare, using your {userProfile?.legacy_credits} earlier credits
+          </label>
+        )}
 
         {/* Methodology Toggle + Metrics Guide */}
         <div className="flex items-center justify-center gap-3 flex-wrap">
@@ -456,6 +473,36 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onNe
         </div>
       )}
 
+      {/* Out of analyses: nothing ran, and here is how to continue */}
+      {shortBy && (
+        <div role="alert" className="max-w-3xl mx-auto mb-6 bg-[var(--color-surface-2)] border border-[var(--color-accent)]/40 rounded-xl p-5">
+          <p className="font-bold mb-1">
+            This request needs {shortBy.needed} {shortBy.needed === 1 ? 'analysis' : 'analyses'}, and you have {shortBy.have} available.
+          </p>
+          <p className="text-sm text-[var(--color-text-secondary)] mb-4">
+            Nothing was run or charged.{' '}
+            {userProfile?.active_plan && userProfile.allowance_resets_at && !userProfile.plan_cancel_at_period_end &&
+              `Your monthly allowance resets on ${new Date(userProfile.allowance_resets_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}.`}
+          </p>
+          <div className="flex flex-wrap gap-3">
+            {userProfile?.active_plan !== 'pro' && (
+              <button onClick={onSeePlans} className="min-h-11 px-5 py-2.5 bg-[var(--color-accent)] text-[var(--color-surface-0)] rounded-lg text-sm font-bold hover:brightness-110">
+                {userProfile?.active_plan ? 'Upgrade to Pro' : 'See the plans'}
+              </button>
+            )}
+            <button
+              onClick={() => {
+                sessionStorage.setItem('credits_before', String(userProfile?.credits_remaining ?? 0));
+                startCheckout('pack').catch((e) => setErrors([(e as Error).message]));
+              }}
+              className="min-h-11 px-5 py-2.5 border border-[var(--color-border-light)] rounded-lg text-sm font-bold hover:bg-white/5"
+            >
+              Buy a pack: {PACK_ANALYSES} for {dollars(PRICES.pack.cents)}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Errors */}
       {errors.length > 0 && (
         <div className="max-w-3xl mx-auto mb-6">
@@ -523,11 +570,18 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onNe
             recommendations={recommendations}
             methodology={methodology}
             comparativeAnalysis={comparativeAnalysis}
+            compare={compareOn}
           />
         )}
 
-        {/* Comparison Table */}
-        {snapshots.length >= 2 && !loading && (
+        {/* Comparison Table (Pro, or credits bought before Dec 23, 2026) */}
+        {snapshots.length >= 2 && !loading && !compareOn && (
+          <div className="mb-8 px-5 py-4 bg-[var(--color-surface-2)] border border-[var(--color-border-light)] rounded-xl flex flex-wrap items-center justify-between gap-3 no-print">
+            <p className="text-sm">See these companies side by side, with an AI comparison, on the Pro plan.</p>
+            <button onClick={onSeePlans} className="min-h-11 px-4 py-2 border border-[var(--color-border-light)] rounded-lg text-sm font-bold hover:bg-white/5">See Pro</button>
+          </div>
+        )}
+        {snapshots.length >= 2 && !loading && compareOn && (
           <ComparisonTable
             snapshots={snapshots}
             comparativeAnalysis={comparativeAnalysis}

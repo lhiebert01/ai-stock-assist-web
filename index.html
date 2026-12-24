@@ -114,23 +114,15 @@
             "@type": "AggregateOffer",
             "priceCurrency": "USD",
             "lowPrice": "0",
-            "highPrice": "4.99",
-            "offerCount": "2",
+            "highPrice": "390",
+            "offerCount": "6",
             "offers": [
-              {
-                "@type": "Offer",
-                "name": "Free",
-                "price": "0",
-                "priceCurrency": "USD",
-                "description": "3 free stock analyses on sign-up — no credit card required."
-              },
-              {
-                "@type": "Offer",
-                "name": "Starter analysis pack",
-                "price": "4.99",
-                "priceCurrency": "USD",
-                "description": "20 stock analyses (about $0.25 each). No subscription — buy only what you need."
-              }
+              {"@type": "Offer", "name": "Free", "price": "0", "priceCurrency": "USD", "description": "3 free stock analyses on sign-up. No credit card required."},
+              {"@type": "Offer", "name": "Pack", "price": "9.99", "priceCurrency": "USD", "description": "5 stock analyses, one-time purchase. Credits do not expire."},
+              {"@type": "Offer", "name": "Investor, monthly", "price": "19", "priceCurrency": "USD", "description": "15 stock analyses each month.", "priceSpecification": {"@type": "UnitPriceSpecification", "price": "19", "priceCurrency": "USD", "billingDuration": "P1M"}},
+              {"@type": "Offer", "name": "Investor, annual", "price": "190", "priceCurrency": "USD", "description": "15 stock analyses each month, billed yearly.", "priceSpecification": {"@type": "UnitPriceSpecification", "price": "190", "priceCurrency": "USD", "billingDuration": "P1Y"}},
+              {"@type": "Offer", "name": "Pro, monthly", "price": "39", "priceCurrency": "USD", "description": "40 stock analyses each month plus Multi-Stock Compare.", "priceSpecification": {"@type": "UnitPriceSpecification", "price": "39", "priceCurrency": "USD", "billingDuration": "P1M"}},
+              {"@type": "Offer", "name": "Pro, annual", "price": "390", "priceCurrency": "USD", "description": "40 stock analyses each month plus Multi-Stock Compare, billed yearly.", "priceSpecification": {"@type": "UnitPriceSpecification", "price": "390", "priceCurrency": "USD", "billingDuration": "P1Y"}}
             ]
           }
         },
@@ -176,7 +168,7 @@
               "name": "Is AI Stock Assist free?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "You get 3 free analyses when you sign up. After that, purchase analysis packs starting at $4.99 for 20 analyses."
+                "text": "You get 3 free analyses when you sign up, with no card needed. After that, choose a one-time pack of 5 analyses for $9.99, the Investor plan at $19 per month for 15 analyses each month, or the Pro plan at $39 per month for 40 analyses each month plus Multi-Stock Compare. Annual billing gives you two months free."
               }
             },
             {
@@ -275,13 +267,20 @@
 
         <section>
           <h2>Pricing</h2>
-          <p>New accounts receive 3 free analyses, no credit card required. After that, analysis packs start at $4.99 for 20 analyses (about $0.25 each). No subscription — buy only what you need.</p>
+          <p>For serious self-directed investors who want a disciplined, repeatable fundamental review of a company before they act.</p>
+          <ul>
+            <li>Free: 3 analyses when you sign up, no credit card required.</li>
+            <li>Pack: $9.99 for 5 analyses. One-time purchase. Credits do not expire.</li>
+            <li>Investor: $19 per month or $190 per year. 15 analyses each month.</li>
+            <li>Pro: $39 per month or $390 per year. 40 analyses each month, plus Multi-Stock Compare.</li>
+          </ul>
+          <p>Every analysis includes Word export. Annual billing gives you two months free.</p>
         </section>
 
         <section>
           <h2>Frequently asked questions</h2>
           <h3>Is AI Stock Assist free?</h3>
-          <p>You get 3 free analyses when you sign up. After that, purchase analysis packs starting at $4.99 for 20 analyses.</p>
+          <p>You get 3 free analyses when you sign up, with no card needed. After that, choose a one-time pack of 5 analyses for $9.99, the Investor plan at $19 per month for 15 analyses each month, or the Pro plan at $39 per month for 40 analyses each month plus Multi-Stock Compare. Annual billing gives you two months free.</p>
           <h3>What AI model powers the analysis?</h3>
           <p>Frontier AI models with a redundant backup for consistent availability.</p>
           <h3>How accurate are the recommendations?</h3>

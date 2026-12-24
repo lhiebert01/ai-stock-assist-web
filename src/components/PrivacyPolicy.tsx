@@ -68,7 +68,7 @@ export default function PrivacyPolicy({ onBack }: PrivacyPolicyProps) {
           <p>
             All payments are processed securely through <strong>Stripe</strong>. We never see or store
             your full credit card details. Stripe's privacy policy applies to payment data.
-            We only store your Stripe customer ID to link purchases to your account.
+            We store your Stripe customer and subscription IDs, your plan, and its dates to link purchases to your account.
           </p>
         </section>
 
@@ -76,8 +76,7 @@ export default function PrivacyPolicy({ onBack }: PrivacyPolicyProps) {
           <h2 className="text-lg font-bold text-[var(--color-text-primary)] mb-3">6. Third-Party Services</h2>
           <p className="mb-2">We use the following third-party services:</p>
           <ul className="list-disc list-inside space-y-1.5 ml-2">
-            <li><strong>Google Gemini AI:</strong> Generates stock analysis and recommendations. Ticker symbols and financial data are sent for analysis.</li>
-            <li><strong>Groq (Llama 3.3 70B):</strong> Backup AI provider for reliability.</li>
+            <li><strong>AI model providers:</strong> Generate stock analysis and recommendations, with backup providers for reliability. Ticker symbols and financial data are sent for analysis.</li>
             <li><strong>Yahoo Finance:</strong> Source of real-time stock market data and financial metrics.</li>
             <li><strong>Supabase:</strong> Authentication and database hosting.</li>
             <li><strong>Stripe:</strong> Payment processing.</li>

@@ -151,7 +151,7 @@ export default function Auth({ onAuthSuccess, onBack }: AuthProps) {
             {mode === 'login'
               ? 'Sign in to access your analysis dashboard'
               : mode === 'signup'
-              ? 'Start with 3 free analyses'
+              ? 'Start with 3 free analyses, no card needed'
               : 'Enter your email to receive a reset link'}
           </p>
         </div>

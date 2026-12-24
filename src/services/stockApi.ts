@@ -35,13 +35,13 @@ async function getAuthHeaders(): Promise<HeadersInit> {
   };
 }
 
-async function apiPost<T>(path: string, body: unknown): Promise<T> {
+async function apiPost<T>(path: string, body: unknown, maxRetries?: number): Promise<T> {
   const headers = await getAuthHeaders();
   const res = await fetchWithRetry(`${API_URL}${path}`, {
     method: 'POST',
     headers,
     body: JSON.stringify(body),
-  });
+  }, maxRetries);
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
     const e = new Error(err.detail || `API error ${res.status}`) as Error & { status?: number };
@@ -62,9 +62,11 @@ export async function validateSymbols(symbols: string[]): Promise<{ findings: Sy
 export async function analyzeStocks(
   tickers: string[],
   methodology: Methodology,
-  useMtd = false
+  compare: boolean
 ): Promise<{ snapshots: StockSnapshot[]; errors: AnalyzeError[]; credits?: CreditsInfo }> {
-  return apiPost('/api/analyze', { tickers, methodology, use_mtd: useMtd });
+  // Sent once: this request is charged, so a lost reply must not send it again.
+  // (validateSymbols runs just before and does the cold-start retrying.)
+  return apiPost('/api/analyze', { tickers, methodology, compare }, 1);
 }
 
 /** Get AI investment recommendation for a single stock. */
@@ -82,12 +84,21 @@ export async function getRecommendation(
   });
 }
 
+/** Recompute only the timing panel (arithmetic, no AI call, no charge). */
+export async function getTiming(
+  snapshot: StockSnapshot,
+  methodology: Methodology,
+  anchor: { date: string } | null
+): Promise<Pick<AIRecommendation, 'timing'>> {
+  return apiPost('/api/recommendation', { snapshot, methodology, timing_anchor: anchor ?? undefined, timing_only: true });
+}
+
 /** Get AI comparative analysis + Bottom Line. Methodology must match the
  * cards (WO-ASA-004.4) so Graham reports narrate Graham verdicts. */
 export async function getComparativeAnalysis(
   snapshots: StockSnapshot[],
   methodology: Methodology = 'Growth & Quality'
-): Promise<{ analysis: string; plain_summary?: string }> {
+): Promise<{ analysis: string | null; plain_summary?: string | null }> {
   return apiPost('/api/comparative', { snapshots, methodology });
 }
 

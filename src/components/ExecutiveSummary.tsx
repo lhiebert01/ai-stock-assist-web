@@ -8,6 +8,8 @@ interface ExecutiveSummaryProps {
   recommendations: Record<string, AIRecommendation>;
   methodology: Methodology;
   comparativeAnalysis: string | null;
+  /** Show the "best of" picks across companies (part of Multi-Stock Compare). */
+  compare?: boolean;
 }
 
 function ratingBorderColor(rating: string): string {
@@ -18,13 +20,13 @@ function ratingBorderColor(rating: string): string {
   return 'border-yellow-500/40';
 }
 
-export default function ExecutiveSummary({ snapshots, recommendations, methodology }: ExecutiveSummaryProps) {
+export default function ExecutiveSummary({ snapshots, recommendations, methodology, compare = true }: ExecutiveSummaryProps) {
   if (snapshots.length === 0) return null;
 
   // NOT_RATED stocks are excluded from every "best of" highlight — their data
   // failed validation or is incomplete, so ranking them is meaningless
   // (WO-ASA-001.3).
-  const rated = snapshots.filter((s) => recommendations[s.ticker]?.rating !== 'NOT_RATED');
+  const rated = !compare ? [] : snapshots.filter((s) => recommendations[s.ticker]?.rating !== 'NOT_RATED');
 
   // Best performer (highest YTD%)
   const bestPerformer = [...rated]

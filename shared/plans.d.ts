@@ -1,0 +1,11 @@
+export type PlanId = 'investor' | 'pro';
+export type Interval = 'month' | 'year';
+export type PriceKey = 'pack' | 'investor_month' | 'investor_year' | 'pro_month' | 'pro_year';
+export const APP: string;
+export const FREE_ANALYSES: number;
+export const PRICES: Record<PriceKey, { lookup: string; plan: PlanId | null; interval: Interval | null; cents: number }>;
+export const PACK_ANALYSES: number;
+export const PLAN_ANALYSES: Record<PlanId, number>;
+export const PLAN_NAMES: Record<PlanId, string>;
+export const EARLIER_PACKS: Record<string, number>;
+export function dollars(cents: number): string;

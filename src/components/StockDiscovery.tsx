@@ -126,7 +126,7 @@ export default function StockDiscovery({ onAnalyze }: StockDiscoveryProps) {
                     className="flex items-center gap-2 px-5 py-2.5 bg-[var(--color-accent)] text-[var(--color-surface-0)] rounded-lg font-bold hover:brightness-110 transition-all"
                   >
                     <BarChart3 className="w-4 h-4" />
-                    Analyze Selected ({selected.size} credit{selected.size > 1 ? 's' : ''})
+                    Analyze Selected ({selected.size} {selected.size > 1 ? 'analyses' : 'analysis'})
                   </button>
                 </div>
               </div>

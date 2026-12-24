@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-// ── Server: the checkout route, with the stripe module mocked ──────────────
+// ── Server: the checkout route, with the stripe and database modules mocked ─
 const created: any[] = [];
 mock.module('stripe', {
   defaultExport: class FakeStripe {
@@ -15,8 +15,19 @@ mock.module('stripe', {
           created.push(params);
           return { id: 'cs_fake', url: 'https://checkout.example/cs_fake' };
         },
+        list: async () => ({ data: [] }),
       },
     };
+    prices = { list: async () => ({ data: [{ id: 'price_pack', unit_amount: 999, currency: 'usd', recurring: null }] }) };
+  },
+});
+const row = { select: () => row, eq: () => row, single: async () => ({ data: { stripe_customer_id: 'cus_1' }, error: null }) };
+mock.module('@supabase/supabase-js', {
+  namedExports: {
+    createClient: () => ({
+      auth: { getUser: async (t: string) => (t === 'good' ? { data: { user: { id: 'u1', email: 'e@example.com' } }, error: null } : { data: {}, error: {} }) },
+      from: () => row,
+    }),
   },
 });
 const route = await import('../api/create-checkout-session.ts');
@@ -75,47 +86,48 @@ function fakeRes() {
   return r;
 }
 
-async function callRoute(cookie?: string) {
+async function callRoute(cookie?: string, body: any = { item: 'pack' }, token = 'good') {
   process.env.STRIPE_SECRET_KEY = 'sk_fake_not_real';
-  process.env.VITE_STRIPE_PRICE_ID_PRO = 'price_pro';
-  process.env.VITE_STRIPE_PRICE_ID_STARTER = 'price_starter';
+  process.env.VITE_SUPABASE_URL = 'https://db.example';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'fake';
   created.length = 0;
   const res = fakeRes();
   await handler(
-    {
-      method: 'POST',
-      headers: cookie ? { cookie } : {},
-      body: { planId: 'pro', userId: 'u1', email: 'e@example.com', returnUrl: 'https://aistockassist.com' },
-    } as any,
+    { method: 'POST', headers: { ...(cookie ? { cookie } : {}), origin: 'https://evil.example', authorization: `Bearer ${token}` }, body } as any,
     res
   );
-  assert.equal(res.statusCode, 200);
-  assert.equal(created.length, 1);
-  return created[0];
+  return { res, params: created[0] };
 }
 
-const expectedToday = {
-  payment_method_types: ['card'],
-  line_items: [{ price: 'price_pro', quantity: 1 }],
+const packParams = {
   mode: 'payment',
-  success_url: 'https://aistockassist.com/?session_id={CHECKOUT_SESSION_ID}',
-  cancel_url: 'https://aistockassist.com',
-  customer_email: 'e@example.com',
-  metadata: { userId: 'u1', planId: 'pro' },
+  customer: 'cus_1',
+  payment_method_types: ['card'],
+  line_items: [{ price: 'price_pack', quantity: 1 }],
+  success_url: 'https://www.aistockassist.com/?session_id={CHECKOUT_SESSION_ID}&bought=pack',
+  cancel_url: 'https://www.aistockassist.com/#pricing',
+  metadata: { app: 'aistockassist', userId: 'u1', item: 'pack' },
+  payment_intent_data: { metadata: { app: 'aistockassist', userId: 'u1', item: 'pack' } },
 };
 
-test('route /api/create-checkout-session without cookie: params exactly as before', async () => {
-  const p = await callRoute();
-  assert.equal(JSON.stringify(p), JSON.stringify(expectedToday));
+test('route /api/create-checkout-session without cookie: account from the token, returns only to our site', async () => {
+  const { params } = await callRoute();
+  assert.deepEqual(params, packParams);
 });
 
 test('route /api/create-checkout-session with z1_ref cookie: challenge_ref on session and payment intent', async () => {
-  const p = await callRoute('z1_ref=test01');
-  assert.deepEqual(p, {
-    ...expectedToday,
-    metadata: { userId: 'u1', planId: 'pro', challenge_ref: 'TEST01' },
-    payment_intent_data: { metadata: { challenge_ref: 'TEST01' } },
-  });
+  const { params } = await callRoute('z1_ref=test01');
+  const metadata = { ...packParams.metadata, challenge_ref: 'TEST01' };
+  assert.deepEqual(params, { ...packParams, metadata, payment_intent_data: { metadata } });
+});
+
+test('route refuses: not signed in, retired packs, price that differs from the published one', async () => {
+  let r = await callRoute(undefined, { item: 'pack' }, 'bad');
+  assert.deepEqual([r.res.statusCode, created.length], [401, 0]);
+  r = await callRoute(undefined, { planId: 'starter', userId: 'u2' });
+  assert.deepEqual([r.res.statusCode, created.length], [400, 0]);
+  r = await callRoute(undefined, { item: 'pro_month' }); // the fake Stripe only has a $9.99 one-time price
+  assert.deepEqual([r.res.statusCode, created.length], [500, 0]);
 });
 
 // ── Client: public/z1-ref.js in a fake browser ─────────────────────────────

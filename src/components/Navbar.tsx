@@ -4,9 +4,9 @@ import {
   TrendingUp, BarChart3, History, CreditCard, Shield, LogOut,
   Menu, X, Sparkles, ChevronDown, BookOpen, Bookmark, Newspaper,
 } from 'lucide-react';
-import type { AppUser, UserProfile } from '../types/user';
+import { analysesLeft, type AppUser, type UserProfile } from '../types/user';
 
-type View = 'landing' | 'analyzer' | 'discovery' | 'watchlist' | 'history' | 'payments' | 'admin' | 'auth' | 'learn' | 'metrics' | 'privacy' | 'terms' | 'reset-password';
+type View = 'landing' | 'analyzer' | 'discovery' | 'watchlist' | 'history' | 'pricing' | 'admin' | 'auth' | 'learn' | 'metrics' | 'privacy' | 'terms' | 'reset-password';
 
 interface NavbarProps {
   user: AppUser | null;
@@ -89,20 +89,20 @@ export default function Navbar({ user, userProfile, view, onNavigate, onLogout }
               <>
                 {/* Credits badge */}
                 <button
-                  onClick={() => onNavigate('payments')}
+                  onClick={() => onNavigate('pricing')}
                   className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--color-accent)]/10 border border-[var(--color-accent)]/20 text-sm font-medium text-[var(--color-accent)] hover:bg-[var(--color-accent)]/15 transition-all"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  {userProfile?.credits_remaining ?? 0} analyses
+                  {analysesLeft(userProfile)} analyses
                 </button>
 
                 {/* Buy Credits button */}
                 <button
-                  onClick={() => onNavigate('payments')}
+                  onClick={() => onNavigate('pricing')}
                   className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/25 text-sm font-bold text-emerald-400 hover:bg-emerald-500/25 transition-all"
                 >
                   <CreditCard className="w-3.5 h-3.5" />
-                  Buy Credits
+                  Pricing
                 </button>
 
                 {/* Profile dropdown */}
@@ -141,16 +141,16 @@ export default function Navbar({ user, userProfile, view, onNavigate, onLogout }
                           <p className="text-sm font-bold truncate">{displayName}</p>
                           <p className="text-xs text-[var(--color-text-muted)] truncate">{user.email}</p>
                           <p className="text-xs text-[var(--color-accent)] font-medium mt-1">
-                            {userProfile?.credits_remaining ?? 0} analyses remaining
+                            {analysesLeft(userProfile)} analyses available
                           </p>
                         </div>
                         <div className="p-1">
                           <button
-                            onClick={() => { onNavigate('payments'); setProfileOpen(false); }}
+                            onClick={() => { onNavigate('pricing'); setProfileOpen(false); }}
                             className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-[var(--color-text-secondary)] hover:text-white hover:bg-white/5 transition-all"
                           >
                             <CreditCard className="w-4 h-4" />
-                            Buy Analyses
+                            Plan and billing
                           </button>
                           {isAdmin && (
                             <button
@@ -190,6 +190,12 @@ export default function Navbar({ user, userProfile, view, onNavigate, onLogout }
                 >
                   Blog
                 </a>
+                <button
+                  onClick={() => onNavigate('pricing')}
+                  className="px-3 sm:px-4 py-2 text-sm font-medium text-[var(--color-text-secondary)] hover:text-white transition-colors"
+                >
+                  Pricing
+                </button>
                 <button
                   onClick={() => onNavigate('auth')}
                   className="px-4 py-2 text-sm font-medium text-[var(--color-text-secondary)] hover:text-white transition-colors"
@@ -239,11 +245,11 @@ export default function Navbar({ user, userProfile, view, onNavigate, onLogout }
                   Blog
                 </a>
                 <button
-                  onClick={() => { onNavigate('payments'); setMenuOpen(false); }}
+                  onClick={() => { onNavigate('pricing'); setMenuOpen(false); }}
                   className="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-[var(--color-text-secondary)] hover:text-white"
                 >
                   <CreditCard className="w-4 h-4" />
-                  Buy Analyses ({userProfile?.credits_remaining ?? 0} left)
+                  Pricing ({analysesLeft(userProfile)} available)
                 </button>
               </div>
             </motion.div>
