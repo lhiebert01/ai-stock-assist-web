@@ -1,17 +1,18 @@
 import { useState, useRef, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { Search, Loader2, BarChart3, BookOpen, Sparkles, X, AlertCircle, HelpCircle } from 'lucide-react';
-import { frameworkLabel, FRAMEWORK_EXPLAINERS } from '../lib/formatters';
+import { frameworkLabel, FRAMEWORK_EXPLAINERS, ratingWords } from '../lib/formatters';
 import { CHOOSING_A_LENS } from '../lib/metricsDictionary';
 import type { StockSnapshot, AIRecommendation, Methodology } from '../types/stock';
 import { analysesLeft, canCompare, type Balance, type UserProfile } from '../types/user';
 import { startCheckout } from '../services/billing';
 import { PACK_ANALYSES, PRICES, dollars } from '../../shared/plans.js';
-import { analyzeStocks, validateSymbols, friendlyErrorMessage } from '../services/stockApi';
-import { saveReport, writeUp } from '../services/reports';
+import { validateSymbols, friendlyErrorMessage } from '../services/stockApi';
+import { followRun, forgetRun, pendingRun, rememberRun, runError, startRun, type PendingRun, type RunResult, type RunTicker, type RunView } from '../services/runs';
 import type { SymbolFinding } from '../types/stock';
 import { listWatchlist, addToWatchlist, removeFromWatchlist } from '../services/watchlistApi';
 import PriceEntry from './PriceEntry';
+import RunProgress from './RunProgress';
 import StockCard from './StockCard';
 import ComparisonTable from './ComparisonTable';
 import BottomLine from './BottomLine';
@@ -45,6 +46,13 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
   const [findings, setFindings] = useState<SymbolFinding[]>([]);
   // Checked companies waiting for the user's share prices.
   const [toPrice, setToPrice] = useState<SymbolFinding[]>([]);
+  // What the user typed, per ticker. It outlives a failed run.
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const [progress, setProgress] = useState<RunTicker[] | null>(null);
+  const [connected, setConnected] = useState(true);
+  const [failedTickers, setFailedTickers] = useState<string[]>([]);
+  const following = useRef<AbortController | null>(null);
+  const lastRequest = useRef<{ key: string; id: string } | null>(null);
   // Set when a request needs more analyses than the account has: nothing runs.
   const [shortBy, setShortBy] = useState<{ needed: number; have: number } | null>(null);
   const [useEarlier, setUseEarlier] = useState(false);
@@ -53,7 +61,6 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
   const [frameworkInfoOpen, setFrameworkInfoOpen] = useState(false);
   // Watchlist state — undefined until loaded; null when the table isn't live yet
   const [watched, setWatched] = useState<Set<string> | null>(null);
-  const resultsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     (async () => {
@@ -69,7 +76,7 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
       if (ok) setWatched((prev) => { const n = new Set(prev); n.delete(ticker); return n; });
     } else {
       const snap = snapshots.find((s) => s.ticker === ticker);
-      const { ok } = await addToWatchlist(userId, ticker, snap?.price ?? null, recommendations[ticker]?.rating ?? null);
+      const { ok } = await addToWatchlist(userId, ticker, snap?.price ?? null, recommendations[ticker] ? ratingWords(recommendations[ticker], snap) : null);
       if (ok) setWatched((prev) => new Set(prev).add(ticker));
     }
   };
@@ -97,6 +104,7 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
     setFindings([]);
     setToPrice([]);
     setErrors([]);
+    setFailedTickers([]);
 
     // ── Batch pre-flight (one pass, ALL findings) ─────────────────────
     // Every symbol is checked, and every company's filings confirmed usable,
@@ -108,7 +116,7 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
       setLoading(true);
       classified = (await validateSymbols(distinct)).findings;
     } catch (err) {
-      setErrors([friendlyErrorMessage(err, 'We could not check these tickers. Please try again.', distinct)]);
+      setErrors([friendlyErrorMessage(err, 'We could not check these tickers. Please try again.')]);
       return;
     } finally {
       setLoading(false);
@@ -127,76 +135,110 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
   };
 
   /** Runs once the user has typed and confirmed every price. */
-  const runAnalysis = async (prices: Record<string, number>) => {
-    const distinct = toPrice.map((c) => c.symbol);
+  const runAnalysis = async (prices: Record<string, number>, dates: Record<string, string>) => {
+    const companies = toPrice;
+    const tickers = companies.map((c) => c.symbol);
+    const compare = canCompare(userProfile, tickers.length) && (!mustChoose || useEarlier);
+    // Pressing start again after a lost connection repeats the same request, which is charged once.
+    const key = JSON.stringify([tickers, methodology, compare, prices]);
+    if (lastRequest.current?.key !== key) lastRequest.current = { key, id: crypto.randomUUID() };
+    const id = lastRequest.current.id;
+
     setToPrice([]);
-    setLoading(true);
     setErrors([]);
     setNotices([]);
+    setFailedTickers([]);
     setSnapshots([]);
     setRecommendations({});
     setComparativeAnalysis(null);
     setPlainSummary(null);
-
+    setConnected(true);
+    setProgress(tickers.map((ticker) => ({ ticker, state: 'waiting' })));
+    const run: PendingRun = { id, userId, tickers, methodology, typed };
+    // Remembered before it is sent: if the reply is lost, the page still finds the run.
+    rememberRun(run);
     try {
-      // Step 1: Fetch snapshots
-      setLoadingStep(`Analyzing ${distinct.join(', ')}...`);
-      const result = await analyzeStocks(distinct, methodology, canCompare(userProfile, distinct.length) && (!mustChoose || useEarlier), prices);
-      const compare = result.snapshots.length < 2 || result.credits?.compare === true;
-      setCompareOn(compare);
-      // Show the new balance at once: the server has already charged for this run.
-      if (result.snapshots.length > 0) onCreditsUsed(result.snapshots.length, result.credits?.balance ?? null);
-      setSnapshots(result.snapshots);
-      if (result.errors.length > 0) {
-        setErrors(result.errors.map((e) => `${e.ticker}: ${e.error}`));
-        if (result.snapshots.length > 0 && result.errors.length > 0) {
-          setErrors(prev => [...prev, `Tickers that could not be completed were not counted. This run used ${result.snapshots.length} ${result.snapshots.length === 1 ? 'analysis' : 'analyses'}.`]);
-        }
-      }
-
-      // If no stocks succeeded, don't deduct anything
-      if (result.snapshots.length === 0) {
-        setErrors(prev => [...prev, 'Nothing was charged, since no tickers could be analyzed.']);
-        return;
-      }
-
-      // Step 2: the comparison, the Bottom Line and the ratings.
-      const written = await writeUp(result.snapshots, methodology, compare, setLoadingStep, (w) => {
-        setComparativeAnalysis(w.comparative);
-        setPlainSummary(w.plain);
-        setRecommendations(w.recs);
-      });
-
-      // Low-credit nudge: warn BEFORE the user hits the 0-credit wall
-      const remainingNow = result.credits?.remaining ?? Math.max(0, credits - result.snapshots.length);
-      if (remainingNow <= 2) {
-        setNotices((prev) => [...prev,
-          remainingNow === 0
-            ? 'That was your last available analysis. Choose a plan or add a pack to continue.'
-            : `You have ${remainingNow} ${remainingNow === 1 ? 'analysis' : 'analyses'} available.`,
-        ]);
-      }
-
-      if (!(await saveReport(userId, methodology, result.snapshots, written))) {
-        setNotices((prev) => [...prev,
-          'Your analysis is complete, but saving it to History failed — this report won\'t appear in your History list.',
-        ]);
-      }
+      await startRun(id, tickers, methodology, compare, prices, dates);
     } catch (err) {
-      // 402 = the server refused before running anything
-      if ((err as { status?: number })?.status === 402) {
-        setShortBy({ needed: distinct.length, have: Number(/you have (\d+)/.exec((err as Error).message)?.[1] ?? 0) });
-        return;
-      }
-      setErrors([friendlyErrorMessage(err, 'Analysis failed', distinct)]);
-    } finally {
-      setLoading(false);
-      setLoadingStep('');
+      forgetRun();
+      setProgress(null);
+      const e = err as { status?: number; message: string };
+      if (e.status === 402) setShortBy({ needed: tickers.length, have: Number(/you have (\d+)/.exec(e.message)?.[1] ?? 0) });
+      else setErrors([runError(err)]);
+      setToPrice(companies);      // every price is still in its box
+      return;
     }
+    await follow(run);
   };
 
+  /** Watch a run until it is done, then show it. Also used after a reload. */
+  const follow = async (run: PendingRun) => {
+    following.current?.abort();
+    const mine = new AbortController();
+    following.current = mine;
+    let view: RunView | null = null;
+    try {
+      view = await followRun(run.id, (v) => setProgress(v.tickers), setConnected, mine.signal);
+      if (!view) return;          // the page was left; the run is remembered
+    } catch (err) {
+      if ((err as { status?: number }).status !== 401) forgetRun();
+      setProgress(null);
+      setErrors([runError(err)]);
+      return;
+    }
+    forgetRun();
+    lastRequest.current = null;
+    setProgress(null);
+    show(view, view.result!);
+  };
+
+  const show = (view: RunView, r: RunResult) => {
+    setMethodology(view.methodology);
+    setSnapshots(r.snapshots);
+    setRecommendations(r.recommendations);
+    setComparativeAnalysis(r.analysis ?? null);
+    setPlainSummary(r.plain_summary ?? null);
+    setCompareOn(r.snapshots.length < 2 || r.compare === true);
+    if (r.snapshots.length > 0) onCreditsUsed(r.snapshots.length, r.balance);
+
+    const failed = view.tickers.filter((t) => t.state === 'failed');
+    const n = r.snapshots.length;
+    setFailedTickers(failed.map((t) => t.ticker));
+    setErrors([
+      ...failed.map((t) => `${t.ticker}: ${t.reason ?? 'could not be completed.'}`),
+      ...(failed.length > 0 ? [n > 0 ? `The other ${n === 1 ? 'company is' : `${n} companies are`} below. This run used ${n} ${n === 1 ? 'analysis' : 'analyses'}.` : 'Nothing was charged.'] : []),
+    ]);
+    // Finished companies no longer need their typed price; failed ones keep it.
+    const done = new Set(r.snapshots.map((s) => s.ticker));
+    setTyped((prev) => Object.fromEntries(Object.entries(prev).filter(([t]) => !done.has(t))));
+
+    const left = r.balance?.remaining;
+    setNotices([
+      ...(r.comparison_missing ? ['The written comparison could not be produced this time. The side-by-side table and every company\'s own analysis are complete.'] : []),
+      ...(n > 0 && left != null && left <= 2 ? [left === 0
+        ? 'That was your last available analysis. Choose a plan or add a pack to continue.'
+        : `You have ${left} ${left === 1 ? 'analysis' : 'analyses'} available.`] : []),
+    ]);
+  };
+
+  // Back on the page (after a reload, a locked phone, or another screen): pick the run up.
+  useEffect(() => {
+    const run = pendingRun(userId);
+    if (run) {
+      setInput(run.tickers.join(' '));
+      setMethodology(run.methodology);
+      setTyped(run.typed ?? {});
+      setProgress(run.tickers.map((ticker) => ({ ticker, state: 'waiting' })));
+      void follow(run);
+    }
+    return () => following.current?.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
+
+  const busy = loading || progress != null;
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !loading) handleAnalyze();
+    if (e.key === 'Enter' && !busy) handleAnalyze();
   };
 
   // Row buttons act IMMEDIATELY (owner tweak): the input text and the row
@@ -253,14 +295,14 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
             onKeyDown={handleKeyDown}
             placeholder="AAPL MSFT GOOGL AMZN NVDA"
             className="w-full pl-12 pr-36 py-4 bg-[var(--color-surface-2)] border border-[var(--color-border)] rounded-xl text-lg font-mono text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:ring-2 focus:ring-[var(--color-accent)]/30 focus:border-[var(--color-accent)] transition-all outline-none"
-            disabled={loading}
+            disabled={busy}
           />
           <button
             onClick={() => handleAnalyze()}
-            disabled={loading || !input.trim()}
+            disabled={busy || !input.trim()}
             className="absolute right-2 top-1/2 -translate-y-1/2 px-6 py-2.5 bg-[var(--color-accent)] text-[var(--color-surface-0)] font-bold rounded-lg hover:brightness-110 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
           >
-            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <BarChart3 className="w-4 h-4" />}
+            {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <BarChart3 className="w-4 h-4" />}
             Analyze
           </button>
         </div>
@@ -345,13 +387,17 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
         )}
       </div>
 
-      {!loading && toPrice.length > 0 && (
+      {progress && <RunProgress tickers={progress} connected={connected} />}
+
+      {!busy && toPrice.length > 0 && (
         <PriceEntry
           companies={toPrice.map((c) => ({ ticker: c.symbol, name: c.name, units: c.units, adr: c.adr }))}
           cost={`Uses ${toPrice.length} ${toPrice.length === 1 ? 'analysis' : 'analyses'}.`}
           startLabel={toPrice.length === 1 ? 'Yes, start the analysis' : 'Yes, start the analyses'}
           onStart={runAnalysis}
           onCancel={() => setToPrice([])}
+          typed={typed}
+          onTyped={setTyped}
         />
       )}
 
@@ -370,7 +416,6 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
             <BarChart3 className="absolute inset-0 m-auto w-6 h-6 text-[var(--color-accent)]" />
           </div>
           <p className="text-lg font-medium mb-1">{loadingStep}</p>
-          <p className="text-sm text-[var(--color-text-muted)]">This may take 10-30 seconds per stock</p>
         </motion.div>
       )}
 
@@ -482,6 +527,15 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
         </div>
       )}
 
+      {failedTickers.length > 0 && !busy && toPrice.length === 0 && (
+        <div className="max-w-3xl mx-auto mb-6">
+          <button onClick={() => { setInput(failedTickers.join(' ')); handleAnalyze(failedTickers); }}
+            className="min-h-11 px-4 py-2 border border-[var(--color-border-light)] rounded-lg text-sm font-bold hover:bg-white/5">
+            Try {failedTickers.join(', ')} again
+          </button>
+        </div>
+      )}
+
       {/* Notices (non-blocking) */}
       {notices.length > 0 && !loading && (
         <div className="max-w-3xl mx-auto mb-6">
@@ -505,16 +559,16 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
         <ReportActions
           snapshots={snapshots}
           methodology={methodology}
+          recommendations={recommendations}
           comparativeAnalysis={comparativeAnalysis}
           plainSummary={plainSummary}
-          resultsRef={resultsRef}
+          compare={compareOn}
         />
       )}
 
-      {/* Results Section — captured for PDF */}
-      <div ref={resultsRef}>
+      <div>
         {/* Framework banner — the lens used is stated ON the report itself,
-            so screen, PDF capture, and Print all carry it */}
+            so the screen and Print both carry it */}
         {!loading && snapshots.length > 0 && (
           <p className="text-center text-sm text-[var(--color-text-secondary)] mb-4">
             Analyzed with: <span className="font-bold text-[var(--color-accent)]">{frameworkLabel(methodology)}</span>

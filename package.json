@@ -12,7 +12,7 @@
     "check:claims": "node scripts/check-claims.mjs",
     "check:metrics": "node scripts/check-metrics-drift.mjs",
     "check:grants": "node scripts/check-migration-grants.mjs && node scripts/check-grants.mjs",
-    "test": "node --experimental-strip-types --experimental-test-module-mocks --no-warnings --test tests/challenge-ref.test.ts tests/webhook.test.ts tests/price.test.ts",
+    "test": "node --import ./tests/resolve.mjs --experimental-strip-types --experimental-test-module-mocks --no-warnings --test tests/challenge-ref.test.ts tests/webhook.test.ts tests/price.test.ts tests/runs.test.ts",
     "test:db": "node scripts/test-db.mjs"
   },
   "dependencies": {
@@ -20,8 +20,6 @@
     "@stripe/stripe-js": "^5.5.0",
     "@supabase/supabase-js": "^2.49.4",
     "@vercel/analytics": "^2.0.1",
-    "html2canvas-pro": "^2.0.2",
-    "jspdf": "^4.2.1",
     "lucide-react": "^0.460.0",
     "motion": "^11.15.0",
     "react": "^19.0.0",

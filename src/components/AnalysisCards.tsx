@@ -5,6 +5,7 @@ import {
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { AIRecommendation, Methodology, StockSnapshot } from '../types/stock';
+import { frameworkLabel, ratingWords } from '../lib/formatters';
 
 interface AnalysisCardsProps {
   analysis: string;
@@ -21,7 +22,7 @@ interface ParsedAnalysis {
 function parseAnalysis(md: string): ParsedAnalysis {
   const result: ParsedAnalysis = { topPick: null, sections: [] };
 
-  const topPickMatch = md.match(/^##\s+Top Pick:?\s*(\S+)?\s*\n([\s\S]*?)(?=\n##\s|\n###\s|$)/m);
+  const topPickMatch = md.match(/^##\s+Top Pick:?\s*(\S+)?\s*\n([\s\S]*?)(?=\n##\s|\n###\s|(?![\s\S]))/m);
   let remainder = md;
   if (topPickMatch) {
     const ticker = topPickMatch[1]?.replace(/[^A-Z0-9.]/gi, '').toUpperCase() || null;
@@ -72,6 +73,7 @@ export default function AnalysisCards({ analysis, snapshots, recommendations, me
       .map((s) => ({
         ticker: s.ticker,
         name: s.name,
+        words: ratingWords(recommendations[s.ticker], s),
         rec: recommendations[s.ticker],
       }))
       .filter((v) => v.rec && v.rec.has_recommendation);
@@ -96,7 +98,7 @@ export default function AnalysisCards({ analysis, snapshots, recommendations, me
                   {topPickTicker && (
                     <span className="text-2xl font-extrabold text-emerald-400 tracking-tight">{topPickTicker}</span>
                   )}
-                  <span className="text-xs text-[var(--color-text-muted)]">· {methodology}</span>
+                  <span className="text-xs text-[var(--color-text-muted)]">· {frameworkLabel(methodology)}</span>
                 </div>
               </div>
             </div>
@@ -118,7 +120,7 @@ export default function AnalysisCards({ analysis, snapshots, recommendations, me
             <h4 className="text-sm font-bold">AI Stock Assist — Per-Stock Verdict (each company on its own)</h4>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-4">
-            {independentVerdicts.map(({ ticker, name, rec }) => {
+            {independentVerdicts.map(({ ticker, name, words, rec }) => {
               const bottom = extractBottomLine(rec.text);
               return (
                 <div key={ticker} className="bg-[var(--color-surface-2)] border border-[var(--color-border)]/60 rounded-lg p-3">
@@ -127,8 +129,8 @@ export default function AnalysisCards({ analysis, snapshots, recommendations, me
                       <div className="font-bold text-sm">{ticker}</div>
                       <div className="text-xs text-[var(--color-text-muted)] truncate">{name}</div>
                     </div>
-                    <span className={`shrink-0 px-2 py-0.5 rounded text-xs font-bold border ${ratingPillClass(rec.rating)}`}>
-                      {rec.rating === 'ERROR' ? 'N/A' : rec.rating.replace(/_/g, ' ')}
+                    <span className={`max-w-[55%] text-right px-2 py-0.5 rounded text-xs font-bold border ${ratingPillClass(rec.rating)}`}>
+                      {words}
                     </span>
                   </div>
                   {bottom && (

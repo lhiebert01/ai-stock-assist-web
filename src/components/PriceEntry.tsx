@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { ArrowLeft, Check } from 'lucide-react';
-import { PRICE_HELP, parsePrice } from '../lib/price';
-import { formatPrice, humanMoney } from '../lib/formatters';
+import { ArrowLeft, Check, ClipboardPaste, Copy, Download, ExternalLink } from 'lucide-react';
+import { PRICE_HELP, lookupUrl, parsePaste, parsePrice, pricePrompt } from '../lib/price';
+import { formatDate, formatPrice, humanMoney } from '../lib/formatters';
+import { lastPrices, type LastPrices } from '../services/runs';
 
 export interface PricedCompany {
   ticker: string;
@@ -17,21 +18,52 @@ interface PriceEntryProps {
   /** What starting costs, in words. */
   cost: string;
   startLabel: string;
-  onStart: (prices: Record<string, number>) => void;
+  /** `dates`: for a remembered price used as it was, the day it was first typed. */
+  onStart: (prices: Record<string, number>, dates: Record<string, string>) => void;
   onCancel: () => void;
+  /** What is in the boxes. Kept by the page, so a failed run never empties them. */
+  typed: Record<string, string>;
+  onTyped: (t: Record<string, string>) => void;
 }
 
 /** Step 1: the user types a price for every company. Step 2: they confirm what
  * they typed. Nothing runs, and nothing is charged, before the second step. */
-export default function PriceEntry({ companies, cost, startLabel, onStart, onCancel }: PriceEntryProps) {
-  const [text, setText] = useState<Record<string, string>>({});
+export default function PriceEntry({ companies, cost, startLabel, onStart, onCancel, typed: text, onTyped }: PriceEntryProps) {
+  const [last, setLast] = useState<LastPrices>({});
+  const [paste, setPaste] = useState('');
+  const [pasteResult, setPasteResult] = useState<string | null>(null);
+  const [copied, setCopied] = useState<'yes' | 'no' | null>(null);
   const [checked, setChecked] = useState(false); // show what is missing only after a first try
   const [prices, setPrices] = useState<Record<string, number> | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const id = useId();
   const one = companies.length === 1;
 
+  const tickers = companies.map((c) => c.ticker);
+  const all = tickers.join(' ');
+
   useEffect(() => { heading.current?.focus(); }, [prices]);
+  useEffect(() => {
+    let live = true;
+    lastPrices(all.split(' ')).then((r) => { if (live) setLast(r); }).catch(() => {});
+    return () => { live = false; };
+  }, [all]);
+
+  const set = (t: string, v: string) => onTyped({ ...text, [t]: v });
+  const sameAsLast = (t: string) => last[t] != null && parsePrice(text[t] ?? '') === last[t].price;
+  const offered = tickers.filter((t) => last[t] && !sameAsLast(t));
+
+  const readPaste = (value: string) => {
+    const got = parsePaste(value, tickers);
+    const found = tickers.filter((t) => got[t]), missing = tickers.filter((t) => !got[t]);
+    if (found.length) onTyped({ ...text, ...got });
+    setPasteResult(!value.trim() ? null : !found.length
+      ? `No price found for ${tickers.join(', ')}. Each line needs a ticker and a price, such as ${tickers[0]} 51.34.`
+      : `Prices read for ${found.join(', ')}.${missing.length ? ` None found for ${missing.join(', ')}.` : ''} You will check them on the next screen.`);
+  };
+
+  const prompt = pricePrompt(tickers);
+  const copy = () => navigator.clipboard.writeText(prompt).then(() => setCopied('yes'), () => setCopied('no'));
 
   const review = (e: FormEvent) => {
     e.preventDefault();
@@ -52,7 +84,7 @@ export default function PriceEntry({ companies, cost, startLabel, onStart, onCan
           {one ? 'Is this price right?' : 'Are these prices right?'}
         </h2>
         <p className="text-sm text-[var(--color-text-secondary)] mb-3">
-          You typed {one ? 'this price' : 'these prices'}. If a company value looks far too high or too low, check the price.
+          {one ? 'This is the price' : 'These are the prices'} the analysis will use. If a company value looks far too high or too low, check the price.
         </p>
         <table className="w-full text-sm mb-4">
           <thead>
@@ -66,14 +98,17 @@ export default function PriceEntry({ companies, cost, startLabel, onStart, onCan
             {companies.map((c) => (
               <tr key={c.ticker} className="border-b border-[var(--color-border)]/50 last:border-0">
                 <td className={cell}><span className="font-bold font-mono">{c.ticker}</span>{c.name && <span className="block text-xs text-[var(--color-text-secondary)]">{c.name}</span>}</td>
-                <td className={`${cell} text-right font-mono font-bold`}>{formatPrice(prices[c.ticker])}</td>
+                <td className={`${cell} text-right font-mono font-bold`}>
+                  {formatPrice(prices[c.ticker])}
+                  {sameAsLast(c.ticker) && <span className="block text-xs font-sans font-normal text-[var(--color-text-secondary)]">the price you used on {formatDate(last[c.ticker].date)}</span>}
+                </td>
                 <td className="py-3 align-top text-right font-mono">{c.units ? humanMoney(prices[c.ticker] * c.units) : 'Shown in the analysis'}</td>
               </tr>
             ))}
           </tbody>
         </table>
         <div className="flex flex-wrap items-center gap-3">
-          <button onClick={() => onStart(prices)} className="min-h-11 px-5 py-2.5 bg-[var(--color-accent)] text-[var(--color-surface-0)] rounded-lg text-sm font-bold hover:brightness-110 flex items-center gap-2">
+          <button onClick={() => onStart(prices, Object.fromEntries(tickers.filter(sameAsLast).map((t) => [t, last[t].date])))} className="min-h-11 px-5 py-2.5 bg-[var(--color-accent)] text-[var(--color-surface-0)] rounded-lg text-sm font-bold hover:brightness-110 flex items-center gap-2">
             <Check className="w-4 h-4" /> {startLabel}
           </button>
           <button onClick={() => setPrices(null)} className="min-h-11 px-4 py-2 border border-[var(--color-border-light)] rounded-lg text-sm font-bold hover:bg-white/5 flex items-center gap-2">
@@ -103,6 +138,9 @@ export default function PriceEntry({ companies, cost, startLabel, onStart, onCan
                     <span className="font-bold font-mono">{c.ticker}</span>
                     {c.name && <span className="block text-xs text-[var(--color-text-secondary)]">{c.name}</span>}
                   </label>
+                  <a href={lookupUrl(c.ticker)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 min-h-8 text-xs text-[var(--color-accent)] underline">
+                    Look up price <ExternalLink className="w-3 h-3" /><span className="sr-only"> of {c.ticker}, opens in a new tab</span>
+                  </a>
                 </td>
                 <td className="py-3 w-44 sm:w-64">
                   <div className="flex items-center gap-2">
@@ -111,13 +149,18 @@ export default function PriceEntry({ companies, cost, startLabel, onStart, onCan
                       id={`${id}-${c.ticker}`}
                       type="text" inputMode="decimal" autoComplete="off" required
                       value={typed}
-                      onChange={(e) => setText((t) => ({ ...t, [c.ticker]: e.target.value }))}
+                      onChange={(e) => set(c.ticker, e.target.value)}
                       aria-invalid={bad}
                       aria-describedby={`${id}-help${bad ? ` ${id}-${c.ticker}-err` : ''}`}
                       className={`w-full min-h-11 px-3 py-2 bg-[var(--color-surface-1)] border rounded-lg font-mono text-base text-[var(--color-text-primary)] outline-none focus:ring-2 focus:ring-[var(--color-accent)]/40 ${bad ? 'border-red-400' : 'border-[var(--color-border-light)]'}`}
                     />
                   </div>
                   {bad && <p id={`${id}-${c.ticker}-err`} className="mt-1 text-xs text-red-300">{typed.trim() ? 'Enter one number above zero, such as 123.45.' : 'A price is needed.'}</p>}
+                  {last[c.ticker] && !sameAsLast(c.ticker) && (
+                    <button type="button" onClick={() => set(c.ticker, String(last[c.ticker].price))} className="mt-1 min-h-8 text-left text-xs text-[var(--color-accent)] underline">
+                      Use your last price: {formatPrice(last[c.ticker].price)} ({formatDate(last[c.ticker].date)})
+                    </button>
+                  )}
                   {c.adr && <p className="mt-1 text-xs text-[var(--color-text-secondary)]">Use the price of the U.S.-listed share, not the price in its home market.</p>}
                 </td>
               </tr>
@@ -126,6 +169,34 @@ export default function PriceEntry({ companies, cost, startLabel, onStart, onCan
         </tbody>
       </table>
       <p id={`${id}-help`} className="text-sm text-[var(--color-text-secondary)] mb-4">{PRICE_HELP} Prices are in U.S. dollars.</p>
+
+      {offered.length > 1 && (
+        <button type="button" onClick={() => onTyped({ ...text, ...Object.fromEntries(offered.map((t) => [t, String(last[t].price)])) })}
+          className="mb-4 min-h-11 px-4 py-2 border border-[var(--color-border-light)] rounded-lg text-sm font-bold hover:bg-white/5">
+          Use my last price for {offered.length} companies
+        </button>
+      )}
+
+      <div className="mb-5 p-4 bg-[var(--color-surface-1)] border border-[var(--color-border)] rounded-lg">
+        <label htmlFor={`${id}-paste`} className="flex items-center gap-2 text-sm font-bold mb-1"><ClipboardPaste className="w-4 h-4" /> Or paste {one ? 'it' : 'them all'}</label>
+        <p id={`${id}-paste-help`} className="text-xs text-[var(--color-text-secondary)] mb-2">
+          Tickers and prices, two spreadsheet columns, or a table copied from an AI assistant or finance site. Example: VZ 51.34, T 24.44
+        </p>
+        <textarea id={`${id}-paste`} rows={3} value={paste} aria-describedby={`${id}-paste-help`} spellCheck={false}
+          onChange={(e) => { setPaste(e.target.value); readPaste(e.target.value); }}
+          className="w-full px-3 py-2 bg-[var(--color-surface-2)] border border-[var(--color-border-light)] rounded-lg font-mono text-base text-[var(--color-text-primary)] outline-none focus:ring-2 focus:ring-[var(--color-accent)]/40" />
+        <p role="status" className="text-xs text-[var(--color-text-primary)] min-h-4">{pasteResult}</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button type="button" onClick={copy} className="min-h-11 px-3 py-2 border border-[var(--color-border-light)] rounded-lg text-xs font-bold hover:bg-white/5 flex items-center gap-1.5">
+            <Copy className="w-3.5 h-3.5" /> {copied === 'yes' ? 'Prompt copied' : 'Copy a prompt for an AI assistant'}
+          </button>
+          <a href="/share-prices-template.xlsx" download className="min-h-11 px-3 py-2 border border-[var(--color-border-light)] rounded-lg text-xs font-bold hover:bg-white/5 flex items-center gap-1.5">
+            <Download className="w-3.5 h-3.5" /> Spreadsheet template
+          </a>
+        </div>
+        {copied === 'yes' && <p className="mt-2 text-xs text-[var(--color-text-secondary)]">Paste it into your AI assistant, then paste its table here. Check the prices: assistants can be out of date.</p>}
+        {copied === 'no' && <p className="mt-2 text-xs text-[var(--color-text-primary)]">Your browser did not allow copying. Here is the text: {prompt}</p>}
+      </div>
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" className="min-h-11 px-5 py-2.5 bg-[var(--color-accent)] text-[var(--color-surface-0)] rounded-lg text-sm font-bold hover:brightness-110">
           Review {one ? 'the price' : 'the prices'}

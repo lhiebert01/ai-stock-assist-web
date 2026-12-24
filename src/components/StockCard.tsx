@@ -5,9 +5,9 @@ import {
   DollarSign, BarChart3, Activity, ChevronDown, ChevronUp,
   ExternalLink, AlertTriangle, Bookmark,
 } from 'lucide-react';
-import type { StockSnapshot, AIRecommendation, Methodology } from '../types/stock';
-import { formatPrice, humanMoney, isFiniteNum, formatDebtEquity, formatDate, formatGrowthPct, SMALL_BASE_GROWTH_NOTE } from '../lib/formatters';
-import { CREDIT_LINE } from '../lib/price';
+import type { StockSnapshot, AIRecommendation, GrowthBasis, Methodology } from '../types/stock';
+import { formatPrice, humanMoney, isFiniteNum, formatDebtEquity, formatDate, formatGrowthPct, oldStatements, sharePct, SMALL_BASE_GROWTH_NOTE } from '../lib/formatters';
+import { CREDIT_LINE, ESTIMATE_LABEL, ESTIMATE_NOTE, priceAgainstEstimate } from '../lib/price';
 import RecommendationCard from './RecommendationCard';
 
 interface StockCardProps {
@@ -30,6 +30,27 @@ function ratingAccentBorder(rating: string | undefined): string {
 }
 
 const MISSING = 'Not available';
+/** "Latest quarter $891.00M, a year earlier $9.31B": what a growth figure compares. */
+function compared(b: GrowthBasis | null | undefined, perShare = false): string | null {
+  if (!b) return null;
+  const f = perShare ? formatPrice : (x: number) => humanMoney(x);
+  return `Latest ${b.months < 6 ? 'quarter' : 'year'} ${f(b.now)}, a year earlier ${f(b.before)}`;
+}
+
+function GrowthRow({ label, value, basis, perShare }: { label: string; value: number | null; basis?: GrowthBasis | null; perShare?: boolean }) {
+  const note = compared(basis, perShare);
+  return (
+    <div className="py-2 border-b border-[var(--color-border)]/50 last:border-0">
+      <div className="flex justify-between items-center">
+        <span className="text-sm text-[var(--color-text-secondary)]">{label}</span>
+        <span className={value == null ? 'text-xs text-[var(--color-text-secondary)]' : 'text-sm font-medium'}>{value == null ? MISSING : formatGrowthPct(value * 100)}</span>
+      </div>
+      {value != null && note && <p className="text-[11px] leading-snug text-[var(--color-text-secondary)]">{note}</p>}
+      {value != null && value * 100 > 999 && <p className="text-[11px] leading-snug text-[var(--color-text-secondary)]">{SMALL_BASE_GROWTH_NOTE}</p>}
+    </div>
+  );
+}
+
 const money = (x: number | null | undefined) => (x == null ? MISSING : humanMoney(x));
 
 function MetricRow({ label, value, sub, tooltip }: { label: string; value: string; sub?: string; tooltip?: string }) {
@@ -172,23 +193,19 @@ export default function StockCard({ snapshot, recommendation, methodology, watch
                 )}
               </div>
 
-              {/* Graham Number: from the filed earnings and book value, not a forecast */}
+              {/* From the filed earnings and net assets: not a forecast */}
               {entered && (
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 bg-[var(--color-surface-1)] rounded-xl border border-[var(--color-border)]/50">
-                  <div className="text-sm text-[var(--color-text-secondary)]">Graham Number</div>
-                  {s.graham_number != null && s.price ? (
-                    <>
-                      <div className="font-bold font-mono">{formatPrice(s.graham_number)}</div>
-                      <span className="text-sm font-medium">
-                        {Math.abs(((s.graham_number - s.price) / s.price) * 100).toFixed(0)}% {s.graham_number >= s.price ? 'above' : 'below'} your price
-                      </span>
-                    </>
-                  ) : <div className="text-xs text-[var(--color-text-secondary)]">{MISSING}</div>}
-                  <span className="text-xs text-[var(--color-text-secondary)] basis-full">
-                    {s.graham_number != null
-                      ? "Benjamin Graham's ceiling for a conservative buyer, from the filed earnings and book value. Not a forecast."
-                      : 'It needs positive earnings and a book value that can be read from the filings.'}
-                  </span>
+                <div className="px-4 py-3 bg-[var(--color-surface-1)] rounded-xl border border-[var(--color-border)]/50">
+                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <span className="text-sm text-[var(--color-text-secondary)]">{ESTIMATE_LABEL}</span>
+                    {s.graham_number != null && s.price ? (
+                      <>
+                        <span className="font-bold font-mono">{formatPrice(s.graham_number)}</span>
+                        <span className="text-sm font-medium">{priceAgainstEstimate(s.price, s.graham_number)}</span>
+                      </>
+                    ) : <span className="text-xs text-[var(--color-text-secondary)]">{MISSING}. It needs positive earnings and net assets that can be read from the filings.</span>}
+                  </div>
+                  {s.graham_number != null && <p className="mt-1 text-xs text-[var(--color-text-secondary)]">{ESTIMATE_NOTE}</p>}
                 </div>
               )}
 
@@ -246,7 +263,7 @@ export default function StockCard({ snapshot, recommendation, methodology, watch
                   {cf.operating_cash_flow != null && cf.capex != null && cf.free_cash_flow != null && cf.operating_cash_flow > 0 && (
                     <p className="pt-2 text-[11px] leading-snug text-[var(--color-text-muted)]">
                       Bridge: OCF {humanMoney(cf.operating_cash_flow)} − capex {humanMoney(cf.capex)} = FCF {humanMoney(cf.free_cash_flow)}
-                      {' '}· capex is {((cf.capex / cf.operating_cash_flow) * 100).toFixed(0)}% of OCF
+                      {' '}· capex is {sharePct(cf.capex / cf.operating_cash_flow)} of OCF
                       {cf.capex / cf.operating_cash_flow > 0.5 ? ' — a heavy investment cycle suppresses FCF' : ''}
                     </p>
                   )}
@@ -261,6 +278,11 @@ export default function StockCard({ snapshot, recommendation, methodology, watch
                   <MetricRow label="Health Grade" value={bsHealth == null ? MISSING : bsGrade} sub={bsHealth != null ? `${bsHealth}/100` : undefined} />
                   <MetricRow label="Current Ratio" value={sm.current_ratio != null ? `${sm.current_ratio.toFixed(2)}x` : MISSING} />
                   <MetricRow label="Debt/Equity" value={sm.debt_to_equity != null ? formatDebtEquity(sm.debt_to_equity) : MISSING} />
+                  {s.bank && sm.debt_to_equity != null && (
+                    <p className="py-1 text-[11px] leading-snug text-[var(--color-text-secondary)]">
+                      Banks fund themselves with borrowing, so a high debt/equity is normal for them. Deposits are not counted here.
+                    </p>
+                  )}
                   <MetricRow label="Quick Ratio" value={sm.quick_ratio != null ? `${sm.quick_ratio.toFixed(2)}x` : MISSING} />
                   <MetricRow label="Div Yield" value={sm.dividend_yield != null ? `${(sm.dividend_yield * 100).toFixed(2)}%` : MISSING} />
                   <MetricRow
@@ -285,9 +307,9 @@ export default function StockCard({ snapshot, recommendation, methodology, watch
                       <TrendingUp className="w-4 h-4 text-[var(--color-accent)]" />
                       <h4 className="text-sm font-bold">Growth</h4>
                     </div>
-                    <MetricRow label="Rev Growth" value={s.growth.revenue_growth != null ? formatGrowthPct(s.growth.revenue_growth * 100) : MISSING} />
-                    <MetricRow label="Earn Growth" value={s.growth.earnings_growth != null ? formatGrowthPct(s.growth.earnings_growth * 100) : MISSING} tooltip={s.growth.earnings_growth! * 100 > 999 ? SMALL_BASE_GROWTH_NOTE : undefined} />
-                    <MetricRow label="EPS Growth" value={s.growth.earnings_growth_5yr != null ? formatGrowthPct(s.growth.earnings_growth_5yr * 100) : MISSING} tooltip={s.growth.earnings_growth_5yr! * 100 > 999 ? SMALL_BASE_GROWTH_NOTE : undefined} />
+                    <GrowthRow label="Revenue" value={s.growth.revenue_growth} basis={s.growth.basis?.revenue} />
+                    <GrowthRow label="Earnings" value={s.growth.earnings_growth} basis={s.growth.basis?.earnings} />
+                    <GrowthRow label="Earnings per share" value={s.growth.earnings_growth_5yr} basis={s.growth.basis?.eps} perShare />
                   </div>
                 )}
               </div>
@@ -337,7 +359,7 @@ export default function StockCard({ snapshot, recommendation, methodology, watch
                 <p>{entered ? CREDIT_LINE : 'This report was saved before December 24, 2026, when the app used a different data source. Run a new analysis for figures taken from the latest SEC filings.'}</p>
               </div>
 
-              {/* P/E advisory — shown when valuation lacks a usable P/E (flows into PDF/print capture) */}
+              {/* P/E advisory — shown when valuation lacks a usable P/E  */}
               {recommendation && peNum == null && (
                 <div className="mt-4 flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs leading-relaxed text-[var(--color-text-secondary)]">
                   <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
@@ -354,7 +376,7 @@ export default function StockCard({ snapshot, recommendation, methodology, watch
 
               {/* AI Recommendation */}
               {recommendation && (
-                <RecommendationCard recommendation={recommendation} methodology={methodology} />
+                <RecommendationCard recommendation={recommendation} methodology={methodology} age={oldStatements(s)} />
               )}
             </div>
           </motion.div>

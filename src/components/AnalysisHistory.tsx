@@ -4,7 +4,7 @@ import { Loader2, Search, Clock, BarChart3, ChevronRight, Trash2 } from 'lucide-
 import { supabase } from '../supabase';
 import type { AppUser } from '../types/user';
 import type { FullHistoryEntry, Methodology } from '../types/stock';
-import { ratingColor } from '../lib/formatters';
+import { ratingColor, ratingWords } from '../lib/formatters';
 import SavedAnalysisView from './SavedAnalysisView';
 
 interface AnalysisHistoryProps {
@@ -98,7 +98,6 @@ export default function AnalysisHistory({ user, onReanalyze }: AnalysisHistoryPr
         entry={selectedEntry}
         onBack={closeEntry}
         onReanalyze={onReanalyze}
-        userId={user.id}
         onRerun={(e) => { setEntries((prev) => [e, ...prev]); openEntry(e); window.scrollTo(0, 0); }}
       />
     );
@@ -170,14 +169,14 @@ export default function AnalysisHistory({ user, onReanalyze }: AnalysisHistoryPr
                         <div className="flex flex-wrap gap-1.5 mt-2">
                           {tickers.map((t) => {
                             const rec = recs[t];
-                            const rating = rec?.rating || 'N/A';
+                            const rating = ratingWords(rec, (entry.snapshots || []).find((s) => s.ticker === t));
                             const colorClass = rec ? ratingColor(rating) : 'bg-zinc-500/15 text-zinc-400 border-zinc-500/30';
                             return (
                               <span
                                 key={t}
                                 className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold border ${colorClass}`}
                               >
-                                {t}: {rating === 'ERROR' ? 'N/A' : rating.replace(/_/g, ' ')}
+                                {t}: {rating}
                               </span>
                             );
                           })}

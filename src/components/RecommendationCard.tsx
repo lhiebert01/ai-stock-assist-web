@@ -8,9 +8,11 @@ import { frameworkLabel } from '../lib/formatters';
 interface RecommendationCardProps {
   recommendation: AIRecommendation;
   methodology: Methodology;
+  /** "on statements 12 months old", when they are more than nine months old. */
+  age?: string | null;
 }
 
-export default function RecommendationCard({ recommendation, methodology }: RecommendationCardProps) {
+export default function RecommendationCard({ recommendation, methodology, age }: RecommendationCardProps) {
   const { rating, text, has_recommendation } = recommendation;
 
   const ratingConfig = {
@@ -38,13 +40,13 @@ export default function RecommendationCard({ recommendation, methodology }: Reco
       bg: 'bg-zinc-500/10 border-zinc-500/30',
       text: 'text-zinc-400',
       icon: <HelpCircle className="w-6 h-6" />,
-      label: 'NOT RATED',
+      label: recommendation.not_rated_reason === 'INSUFFICIENT_DATA' ? 'Not enough data to rate' : 'Not rated',
     },
     ERROR: {
       bg: 'bg-zinc-500/10 border-zinc-500/30',
       text: 'text-zinc-400',
       icon: <AlertTriangle className="w-6 h-6" />,
-      label: 'N/A',
+      label: 'Not available',
     },
   };
 
@@ -90,7 +92,10 @@ export default function RecommendationCard({ recommendation, methodology }: Reco
         {has_recommendation && (
           <div className={`flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white/5 shadow-lg shadow-current/5 ${config.text}`}>
             {config.icon}
-            <span className="text-2xl font-extrabold tracking-tight">{config.label}</span>
+            <span>
+              <span className={`block font-extrabold tracking-tight ${rating === 'NOT_RATED' ? 'text-base' : 'text-2xl'}`}>{config.label}</span>
+              {age && rating !== 'NOT_RATED' && <span className="block text-xs font-bold text-[var(--color-text-primary)]">{age}</span>}
+            </span>
           </div>
         )}
       </div>
@@ -100,7 +105,7 @@ export default function RecommendationCard({ recommendation, methodology }: Reco
         <p className="px-6 pt-3 text-xs text-[var(--color-text-secondary)]">
           {frameworkLabel(recommendation.other_verdict.methodology)} framework:{' '}
           <span className="font-bold text-[var(--color-text-primary)]">
-            {ratingConfig[recommendation.other_verdict.rating]?.label ?? 'N/A'}
+            {recommendation.other_verdict.rating === 'NOT_RATED' ? 'Not rated' : recommendation.other_verdict.rating}
           </span>
           {recommendation.other_verdict.held && <> ({recommendation.other_verdict.held})</>}
         </p>

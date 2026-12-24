@@ -1,4 +1,5 @@
-import type { Balance } from './user';
+export interface GrowthBasis { now: number; before: number; months: number; period_end: string; before_end: string }
+
 export interface StockSnapshot {
   ticker: string;
   name: string;
@@ -28,7 +29,10 @@ export interface StockSnapshot {
     revenue_growth: number | null;
     /** Diluted EPS growth, year over year (the name is historical). */
     earnings_growth_5yr: number | null;
+    /** The two filed amounts each percentage compares. Absent on older reports. */
+    basis?: { revenue: GrowthBasis | null; earnings: GrowthBasis | null; eps: GrowthBasis | null };
   };
+  bank?: boolean;
   cash_flow: {
     free_cash_flow: number | null;
     operating_cash_flow: number | null;
@@ -106,18 +110,6 @@ export interface AIRecommendation {
   scoring_version?: string;
 }
 
-/** Server-side credit accounting attached to /api/analyze responses.
- * enforced=false means the backend lacks Supabase credentials and the
- * legacy client-side deduction flow applies. */
-export interface CreditsInfo {
-  enforced: boolean;
-  charged: number;
-  remaining: number | null;
-  /** This run includes Multi-Stock Compare. */
-  compare?: boolean;
-  balance?: Balance;
-}
-
 export interface WatchlistEntry {
   id: string;
   ticker: string;
@@ -139,14 +131,6 @@ export interface SymbolFinding {
   note?: string;
   /** Client-side chosen resolution. */
   action?: 'replace' | 'remove';
-}
-
-export interface AnalyzeError {
-  ticker: string;
-  error: string;
-  code?: string;
-  /** Set when the input was a segment/brand name (e.g. AWS -> AMZN). */
-  suggested_ticker?: string;
 }
 
 export interface FullHistoryEntry {

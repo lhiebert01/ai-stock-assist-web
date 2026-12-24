@@ -1,10 +1,10 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { AlertCircle, ArrowLeft, Info, Loader2, RefreshCw } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Info, RefreshCw } from 'lucide-react';
 import type { FullHistoryEntry, Methodology } from '../types/stock';
 import { frameworkLabel } from '../lib/formatters';
-import { friendlyErrorMessage, revalue } from '../services/stockApi';
-import { saveReport, writeUp } from '../services/reports';
+import { asHistoryEntry, followRun, runError, startRerun, type RunTicker, type RunView } from '../services/runs';
+import RunProgress from './RunProgress';
 import PriceEntry from './PriceEntry';
 import ExecutiveSummary from './ExecutiveSummary';
 import StockCard from './StockCard';
@@ -17,13 +17,11 @@ interface SavedAnalysisViewProps {
   onBack: () => void;
   /** Start a new analysis of these tickers (spends credits). */
   onReanalyze?: (tickers: string) => void;
-  userId: string;
   /** A free re-run was saved as its own report. */
   onRerun: (entry: FullHistoryEntry) => void;
 }
 
-export default function SavedAnalysisView({ entry, onBack, onReanalyze, userId, onRerun }: SavedAnalysisViewProps) {
-  const resultsRef = useRef<HTMLDivElement>(null);
+export default function SavedAnalysisView({ entry, onBack, onReanalyze, onRerun }: SavedAnalysisViewProps) {
   const methodology = entry.methodology as Methodology;
   const snapshots = entry.snapshots || [];
   const recommendations = entry.recommendation || {};
@@ -37,32 +35,42 @@ export default function SavedAnalysisView({ entry, onBack, onReanalyze, userId, 
   // user entered the price carry no such proof and need a new analysis.
   const free = snapshots.length > 0 && snapshots.every((s) => s.rerun);
   const [asking, setAsking] = useState(false);
-  const [step, setStep] = useState<string | null>(null);
+  const [progress, setProgress] = useState<RunTicker[] | null>(null);
+  const [connected, setConnected] = useState(true);
+  const [typed, setTyped] = useState<Record<string, string>>({});
   const [problems, setProblems] = useState<{ text: string; tickers?: string }[]>([]);
+  const following = useRef<AbortController | null>(null);
+  const request = useRef<{ key: string; id: string } | null>(null);
+  useEffect(() => () => following.current?.abort(), []);
 
-  const rerun = async (prices: Record<string, number>) => {
+  const rerun = async (prices: Record<string, number>, dates: Record<string, string>) => {
+    const key = JSON.stringify(prices);
+    if (request.current?.key !== key) request.current = { key, id: crypto.randomUUID() };
+    following.current = new AbortController();
     setAsking(false);
     setProblems([]);
-    setStep('Recalculating at your new price...');
+    setConnected(true);
+    setProgress(snapshots.map((s) => ({ ticker: s.ticker, state: 'waiting' })));
+    let view: RunView | null;
     try {
-      const r = await revalue(snapshots, methodology, prices);
-      const newer = r.errors.filter((e) => e.code === 'NEW_FILING').map((e) => e.ticker).join(' ');
-      setProblems(r.errors.map((e) => ({ text: e.error, tickers: e.code === 'NEW_FILING' ? newer : undefined })));
-      if (r.snapshots.length === 0) return;
-      const written = await writeUp(r.snapshots, methodology, r.compare, setStep);
-      const saved = await saveReport(userId, methodology, r.snapshots, written);
-      if (!saved) {
-        setProblems((p) => [...p, { text: 'The new valuation could not be saved to History, so it is not shown. No credit was used. Please try again.' }]);
-      } else if (r.errors.length === 0) {
-        onRerun(saved);
-      } else {
-        setProblems((p) => [...p, { text: `The new valuation of ${r.snapshots.map((s) => s.ticker).join(', ')} is saved in your History.` }]);
-      }
+      await startRerun(request.current.id, snapshots, methodology, prices, dates);
+      view = await followRun(request.current.id, (v) => setProgress(v.tickers), setConnected, following.current.signal);
     } catch (err) {
-      setProblems([{ text: friendlyErrorMessage(err, 'The new valuation could not be completed. No credit was used.', tickers) }]);
+      setProblems([{ text: runError(err) }]);
+      setAsking(true);            // the prices are still in their boxes
+      return;
     } finally {
-      setStep(null);
+      setProgress(null);
     }
+    if (!view) return;            // the page was left: the result is in History
+    request.current = null;
+    const failed = view.tickers.filter((t) => t.state === 'failed');
+    const newer = failed.filter((t) => /newer filing/.test(t.reason ?? '')).map((t) => t.ticker).join(' ');
+    if (failed.length === 0) { onRerun(asHistoryEntry(view)); return; }
+    setProblems([
+      ...failed.map((t) => ({ text: `${t.ticker}: ${t.reason}`, tickers: /newer filing/.test(t.reason ?? '') ? newer : undefined })),
+      ...(view.result!.snapshots.length > 0 ? [{ text: `The new valuation of ${view.result!.snapshots.map((s) => s.ticker).join(', ')} is saved in your History.` }] : []),
+    ]);
   };
 
   const dateStr = new Date(entry.created_at).toLocaleDateString('en-US', {
@@ -95,7 +103,7 @@ export default function SavedAnalysisView({ entry, onBack, onReanalyze, userId, 
         <span>
           Saved analysis from <strong>{dateStr}</strong> — the share {tickers.length > 1 ? 'prices' : 'price'} and figures are from that day.
         </span>
-        {(free || onReanalyze) && !step && !asking && (
+        {(free || onReanalyze) && !progress && !asking && (
           <button
             onClick={() => (free ? setAsking(true) : onReanalyze?.(tickers.join(' ')))}
             className="no-print ml-auto shrink-0 min-h-11 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--color-accent)]/15 text-[var(--color-accent)] text-xs font-bold hover:bg-[var(--color-accent)]/25 transition-all"
@@ -113,13 +121,11 @@ export default function SavedAnalysisView({ entry, onBack, onReanalyze, userId, 
           startLabel="Yes, re-run the valuation"
           onStart={rerun}
           onCancel={() => setAsking(false)}
+          typed={typed}
+          onTyped={setTyped}
         />
       )}
-      {step && (
-        <p role="status" className="no-print flex items-center justify-center gap-2 mb-6 text-sm">
-          <Loader2 className="w-4 h-4 animate-spin text-[var(--color-accent)]" /> {step}
-        </p>
-      )}
+      {progress && <RunProgress tickers={progress} connected={connected} />}
       {problems.map((p, i) => (
         <div key={i} role="alert" className="no-print flex flex-wrap items-center gap-2 px-4 py-3 mb-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-amber-300 text-sm">
           <AlertCircle className="w-4 h-4 shrink-0" /> <span className="flex-1 min-w-[200px]">{p.text}</span>
@@ -133,15 +139,15 @@ export default function SavedAnalysisView({ entry, onBack, onReanalyze, userId, 
       <ReportActions
         snapshots={snapshots}
         methodology={methodology}
+        recommendations={recommendations}
         comparativeAnalysis={comparativeAnalysis}
         plainSummary={entry.plain_summary}
-        resultsRef={resultsRef}
+        compare={compare}
         onReanalyze={onReanalyze}
       />
 
-      {/* Results content — captured for PDF export */}
-      <div ref={resultsRef}>
-        {/* Framework banner — carried by screen, PDF capture, and Print */}
+      <div>
+        {/* Framework banner — carried by the screen and Print */}
         <p className="text-center text-sm text-[var(--color-text-secondary)] mb-4">
           Analyzed with: <span className="font-bold text-[var(--color-accent)]">{frameworkLabel(methodology)}</span>
         </p>

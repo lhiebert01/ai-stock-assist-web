@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { motion } from 'motion/react';
 import { Table2, Brain, ChevronDown, ChevronUp } from 'lucide-react';
 import type { StockSnapshot, AIRecommendation, Methodology } from '../types/stock';
-import { formatPrice, humanMoney, ratingColor, isFiniteNum } from '../lib/formatters';
+import { formatPrice, humanMoney, ratingColor, ratingWords, isFiniteNum } from '../lib/formatters';
+import { ESTIMATE_LABEL } from '../lib/price';
 import AnalysisCards from './AnalysisCards';
 
 interface ComparisonTableProps {
@@ -63,13 +64,13 @@ export default function ComparisonTable({
                 <th className={`${TH} text-right`}>FCF Yield</th>
                 <th className={`${TH} text-right hidden md:table-cell`}>ROE</th>
                 <th className={`${TH} text-right hidden lg:table-cell`}>Div Yield</th>
-                <th className={`${TH} text-right hidden lg:table-cell`}>Graham No.</th>
+                <th className={`${TH} text-right whitespace-normal min-w-[150px]`}>{ESTIMATE_LABEL}</th>
                 <th className={`${TH} text-right hidden md:table-cell`}>Mkt Cap</th>
               </tr>
             </thead>
             <tbody>
               {snapshots.map((s) => {
-                const rating = recommendations?.[s.ticker]?.rating;
+                const rec = recommendations?.[s.ticker];
                 const sm = s.screening_metrics;
                 return (
                   <tr key={s.ticker} className="border-b border-[var(--color-border)]/50 hover:bg-white/[0.02] transition-colors">
@@ -79,8 +80,8 @@ export default function ComparisonTable({
                     </td>
                     <td className={TD}>{formatPrice(s.price)}</td>
                     <td className="text-center px-4 py-3">
-                      {rating && rating !== 'ERROR'
-                        ? <span className={`inline-block px-2 py-0.5 rounded text-xs font-bold border ${ratingColor(rating)}`}>{rating.replace(/_/g, ' ')}</span>
+                      {rec && rec.rating !== 'ERROR'
+                        ? <span className={`inline-block px-2 py-0.5 rounded text-xs font-bold border ${ratingColor(rec.rating)}`}>{ratingWords(rec, s)}</span>
                         : NA}
                     </td>
                     <td className={`${TD} ${highlightClass(s.ticker, bestPe)}`}>
@@ -95,7 +96,7 @@ export default function ComparisonTable({
                     <td className={`${TD} hidden lg:table-cell`}>
                       {sm.dividend_yield != null ? `${(sm.dividend_yield * 100).toFixed(2)}%` : NA}
                     </td>
-                    <td className={`${TD} hidden lg:table-cell`}>{s.graham_number != null ? formatPrice(s.graham_number) : NA}</td>
+                    <td className={TD}>{s.graham_number != null ? formatPrice(s.graham_number) : NA}</td>
                     <td className={`${TD} hidden md:table-cell`}>{s.market_cap != null ? humanMoney(s.market_cap) : NA}</td>
                   </tr>
                 );

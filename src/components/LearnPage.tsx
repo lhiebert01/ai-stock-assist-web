@@ -92,7 +92,7 @@ const grahamMetrics = [
   { name: 'P/B Ratio', benchmark: '< 1.5 (asset value)' },
   { name: 'Current Ratio', benchmark: '> 2.0 (liquid)' },
   { name: 'Dividend History', benchmark: '20+ years consistent' },
-  { name: 'Graham Number', benchmark: 'Price below = margin of safety' },
+  { name: 'Conservative value estimate (Graham formula)', benchmark: 'Price below it passes' },
 ];
 
 const growthMetrics = [
@@ -100,7 +100,7 @@ const growthMetrics = [
   { name: 'P/FCF Ratio', benchmark: '< 20 (fairly priced)' },
   { name: 'OCF/NI Ratio', benchmark: '> 1.0 (quality earnings)' },
   { name: 'ROE', benchmark: '> 15% (efficient capital use)' },
-  { name: 'Profit Margin', benchmark: '> 10% (pricing power)' },
+  { name: 'Profit Margin', benchmark: '> 10% (keeps what it earns)' },
 ];
 
 const ecosystem = [

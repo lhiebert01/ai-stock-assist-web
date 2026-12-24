@@ -1,3 +1,5 @@
+import type { AIRecommendation, StockSnapshot } from '../types/stock';
+
 /**
  * True only when v is a usable finite number. Guards against backend values that
  * arrive as the strings "Infinity"/"NaN" (e.g. P/E for near-zero-earnings tickers),
@@ -13,7 +15,7 @@ export function humanMoney(x: number | null | undefined, digits = 2): string {
   const abs = Math.abs(x);
   if (abs >= 1_000_000_000_000) return `$${(x / 1_000_000_000_000).toFixed(digits)}T`;
   if (abs >= 1_000_000_000) return `$${(x / 1_000_000_000).toFixed(digits)}B`;
-  if (abs >= 1_000_000) return `$${(x / 1_000_000).toFixed(digits)}M`;
+  if (abs >= 1_000) return `$${(x / 1_000_000).toFixed(digits)}M`; // $0.84M, not $837,371.00
   return `$${x.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 }
 
@@ -43,12 +45,33 @@ export function changeColor(x: number | null | undefined): string {
 
 /** Rating badge color */
 export function ratingColor(rating: string): string {
-  const r = rating.toUpperCase();
+  const r = rating.toUpperCase().split(',')[0]; // "BUY, on statements 12 months old"
   if (r === 'BUY' || r === 'STRONG_BUY' || r === 'STRONG BUY') return 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
   if (r === 'SELL' || r === 'STRONG_SELL' || r === 'STRONG SELL') return 'bg-red-500/15 text-red-400 border-red-500/30';
   // Data-quality states are neutral gray, never verdict-colored
-  if (r === 'NOT_RATED' || r === 'NOT RATED' || r === 'ERROR' || r === 'N/A') return 'bg-zinc-500/15 text-zinc-400 border-zinc-500/30';
+  if (r === 'NOT_RATED' || r === 'NOT RATED' || r === 'ERROR' || r === 'N/A' || r === 'NOT ENOUGH DATA TO RATE' || r === 'NOT AVAILABLE') return 'bg-zinc-500/15 text-zinc-400 border-zinc-500/30';
   return 'bg-yellow-500/15 text-yellow-400 border-yellow-500/30';
+}
+
+/** Past nine months the age is said beside the verdict everywhere it appears
+ * (server: verdict.OLD_AFTER_MONTHS). */
+export function oldStatements(s: StockSnapshot | undefined): string | null {
+  const m = s?.data_vintage?.age_months;
+  return m != null && m > 9 ? `on statements ${Math.round(m)} months old` : null;
+}
+
+/** The verdict as a reader sees it: "BUY, on statements 12 months old". */
+export function ratingWords(rec: AIRecommendation | undefined, s: StockSnapshot | undefined): string {
+  if (!rec || rec.rating === 'ERROR') return 'Not available';
+  if (rec.rating === 'NOT_RATED') return rec.not_rated_reason === 'INSUFFICIENT_DATA' ? 'Not enough data to rate' : 'Not rated';
+  const old = oldStatements(s);
+  return old ? `${rec.rating}, ${old}` : rec.rating;
+}
+
+/** A share of something, with enough decimals that a small one is not "0%". */
+export function sharePct(fraction: number): string {
+  const p = fraction * 100;
+  return Math.abs(p) >= 10 ? `${p.toFixed(0)}%` : Math.abs(p) >= 0.1 || p === 0 ? `${p.toFixed(1)}%` : 'less than 0.1%';
 }
 
 /** Format large numbers with commas */

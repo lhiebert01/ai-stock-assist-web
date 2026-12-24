@@ -31,7 +31,8 @@
  * price the user enters; `source` records the filed line each metric is built
  * from, with its fallbacks. The exact labels, in order, are CONCEPTS in
  * ai-stock-render/api/lib/fundamentals.py. The 52-week range and the timing
- * entries are gone (they needed price history); Graham Number is added.
+ * entries are gone (they needed price history); the Graham formula's
+ * conservative value estimate is added (named so on Dec 24 2026).
  */
 
 export const DEFINITIONS_VERSION = 'v1.3';
@@ -118,14 +119,14 @@ export const METRICS: MetricDef[] = [
     framework: 'Graham ✓ (size ≥ $2B check)',
   },
   {
-    id: 'grahamnumber', name: 'Graham Number',
+    id: 'grahamnumber', name: 'Conservative value estimate (Graham formula)', shortName: 'Conservative value estimate',
     formula: '√(22.5 × Earnings Per Share × Book Value Per Share)', section: 'valuation',
-    oneLiner: "Benjamin Graham's ceiling for a conservative buyer. Below it = margin of safety.",
-    interpretation: "The highest price at which a stock still passes Graham's combined limit of P/E × P/B = 22.5. It moves only when the company files new results, not when the market does. Most modern companies that own few physical assets trade far above it, so read it as a strict floor test. It is not a price target or a forecast.",
+    oneLiner: "What Benjamin Graham's formula says a cautious buyer could pay.",
+    interpretation: "Benjamin Graham's formula values a company from its earnings and its net assets. A price below the estimate passes his test for a cautious buyer. It ignores growth, so it runs low for fast-growing companies. Not a forecast. It moves only when the company files new results, not when the market does, and companies that own few physical assets usually trade far above it.",
     source: 'Filed diluted earnings per share and common equity per share. Not available without positive earnings and equity.',
     tiers: [
-      { color: 'green', text: 'Price below = margin of safety' },
-      { color: 'red', text: 'Price above = no margin' },
+      { color: 'green', text: 'Price below the estimate: passes' },
+      { color: 'red', text: 'Price above the estimate: does not pass' },
     ],
     framework: 'Graham ✓ (P/E × P/B < 22.5 check)',
   },
@@ -228,11 +229,11 @@ export const METRICS: MetricDef[] = [
   {
     id: 'margin', name: 'Profit Margin',
     formula: '(Net Income / Revenue) x 100', section: 'profitability',
-    oneLiner: 'How much of each revenue dollar becomes profit. Higher = pricing power.',
-    interpretation: 'How much of each revenue dollar becomes profit. Higher margins = pricing power and operational efficiency. Software/Tech: 15-30% typical. Retail: 2-5%. Above 20% is excellent.',
+    oneLiner: 'How much of each revenue dollar becomes profit.',
+    interpretation: 'How much of each revenue dollar becomes profit. Software/Tech: 15-30% typical. Retail: 2-5%. Above 20% is excellent. A margin above 60% may include one-time or revaluation gains, so check it in the filing.',
     source: 'Net income ÷ total revenue, both for the last four quarters.',
     tiers: [
-      { color: 'green', text: '> 10% Pricing power' },
+      { color: 'green', text: '> 10% Passes' },
       { color: 'yellow', text: '5–10% Fair' },
       { color: 'red', text: '< 5% Thin margins' },
     ],
@@ -362,7 +363,7 @@ export const CHECKLIST = {
     'Current Ratio > 1.5 (can pay bills)',
     'Health Score > 70 (B+ or better)',
     'ROE > 15% (efficient capital use)',
-    'Profit Margin > 10% (pricing power)',
+    'Profit Margin > 10% (keeps what it earns)',
     'Positive Free Cash Flow (generating cash)',
   ],
   redFlags: [

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Runs tests/plans.sql, then a burst of simultaneous requests, against a throwaway local database.
+// Runs tests/plans.sql and tests/jobs.sql, then a burst of simultaneous requests, against a throwaway local database.
 // Never touches production. Needs Docker.   npm run test:db
 import { execFile, execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -8,6 +8,9 @@ const run = promisify(execFile);
 const NAME = `asa-test-db-${process.pid}`;
 const IMAGE = 'supabase/postgres:17.6.1.155';
 const MIG = 'supabase/migrations/20261223_plans_and_atomic_allowance.sql';
+const MIG2 = 'supabase/migrations/20261224_analysis_jobs.sql';
+const HISTORY = 'supabase/migrations/2026-07-08-watchlists-and-history.sql';
+const GRANTS = 'supabase/migrations/20261102_least_privilege_api_grants.sql';
 const psql = (input) => execFileSync('docker', ['exec', '-i', NAME, 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-qtA'], { input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
 const one = (sql) => run('docker', ['exec', NAME, 'psql', '-U', 'postgres', '-qtAc', sql]).then((r) => r.stdout.trim());
 
@@ -27,7 +30,11 @@ try {
   psql(mig);
   psql("update public.user_profiles set credits_remaining = 40 where email = 'buyer@old.test'");
   psql(mig); // a second run must change nothing
-  const out = execFileSync('docker', ['exec', '-i', NAME, 'sh', '-c', 'psql -U postgres -v ON_ERROR_STOP=1 -qtA 2>&1'], { input: readFileSync('tests/plans.sql', 'utf8'), encoding: 'utf8' });
+  psql(readFileSync(HISTORY, 'utf8'));
+  psql(readFileSync(GRANTS, 'utf8'));
+  psql(readFileSync(MIG2, 'utf8'));
+  psql(readFileSync(MIG2, 'utf8'));
+  const out = ['tests/plans.sql', 'tests/jobs.sql'].map((f) => execFileSync('docker', ['exec', '-i', NAME, 'sh', '-c', 'psql -U postgres -v ON_ERROR_STOP=1 -qtA 2>&1'], { input: readFileSync(f, 'utf8'), encoding: 'utf8' })).join('');
   console.log(`${(out.match(/NOTICE: {2}ok /g) || []).length} database checks passed`);
 
   // 20 requests at once with 4 analyses left: exactly 4 may run.
@@ -37,6 +44,13 @@ try {
   const left = await one("select credits_remaining || '/' || (select count(*) from public.analysis_runs where user_id = p.id) from public.user_profiles p where email='burst@t'");
   console.log(`burst: 20 requests, 4 credits -> ${okCount} ran, balance/runs ${left}`);
   if (okCount !== 4 || left !== '0/4') throw new Error('burst test failed');
+  // One request sent 8 times at once (a phone retrying): one job, one charge.
+  psql("update public.user_profiles set credits_remaining = 4 where email='burst@t'");
+  await Promise.all(Array.from({ length: 8 }, () => one("select public.start_job('33333333-3333-3333-3333-333333333333','44444444-4444-4444-4444-444444444444', array['A'], false, true, '{}')")));
+  const jobs = await one("select credits_remaining || '/' || (select count(*) from public.analysis_jobs where user_id = p.id) from public.user_profiles p where email='burst@t'");
+  console.log(`burst: 8 copies of one run request -> balance/jobs ${jobs}`);
+  if (jobs !== '3/1') throw new Error('duplicate run test failed');
+  psql("update public.user_profiles set credits_remaining = 0 where email='burst@t'");
   // The same Stripe event delivered 8 times at once: credited once.
   await Promise.all(Array.from({ length: 8 }, () => one("select public.grant_pack('33333333-3333-3333-3333-333333333333','cs_burst',5,999,null)")));
   const after = await one("select credits_remaining from public.user_profiles where email='burst@t'");

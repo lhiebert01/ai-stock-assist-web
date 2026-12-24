@@ -1,8 +1,11 @@
 import { supabase } from '../supabase';
-import { localDate } from '../lib/price';
-import type { StockSnapshot, AIRecommendation, AnalyzeError, CreditsInfo, Methodology, SymbolFinding } from '../types/stock';
+import type { StockSnapshot, AIRecommendation, Methodology, SymbolFinding } from '../types/stock';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
 
 /** Fetch with Render cold-start retry (exponential backoff). */
 async function fetchWithRetry(
@@ -27,7 +30,7 @@ async function fetchWithRetry(
   throw lastError || new Error('Failed to fetch after retries');
 }
 
-async function getAuthHeaders(): Promise<HeadersInit> {
+export async function getAuthHeaders(): Promise<HeadersInit> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   return {
@@ -45,9 +48,7 @@ async function apiPost<T>(path: string, body: unknown, maxRetries?: number): Pro
   }, maxRetries);
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
-    const e = new Error(err.detail || `API error ${res.status}`) as Error & { status?: number };
-    e.status = res.status; // callers branch on 402 (insufficient credits)
-    throw e;
+    throw new ApiError(typeof err.detail === 'string' ? err.detail : `API error ${res.status}`, res.status);
   }
   return res.json();
 }
@@ -59,76 +60,29 @@ export async function validateSymbols(symbols: string[]): Promise<{ findings: Sy
   return apiPost('/api/validate-symbols', { symbols });
 }
 
-/** Analyze 1-10 tickers. Returns snapshots + any per-ticker errors. */
-export async function analyzeStocks(
-  tickers: string[],
-  methodology: Methodology,
-  compare: boolean,
-  /** What the user typed and confirmed, in U.S. dollars, per ticker. */
-  prices: Record<string, number>
-): Promise<{ snapshots: StockSnapshot[]; errors: AnalyzeError[]; credits?: CreditsInfo }> {
-  // Sent once: this request is charged, so a lost reply must not send it again.
-  // (validateSymbols runs just before and does the cold-start retrying.)
-  return apiPost('/api/analyze', { tickers, methodology, compare, prices, price_date: localDate() }, 1);
+export interface ExportInput {
+  snapshots: StockSnapshot[];
+  recommendations: Record<string, AIRecommendation>;
+  analysis: string | null;
+  plainSummary: string | null;
+  methodology: Methodology;
+  compare: boolean;
 }
 
-/** The same companies and filings at new prices. Never charged. */
-export async function revalue(
-  snapshots: StockSnapshot[],
-  methodology: Methodology,
-  prices: Record<string, number>
-): Promise<{ snapshots: StockSnapshot[]; errors: AnalyzeError[]; compare: boolean }> {
-  return apiPost('/api/revalue', {
-    methodology,
-    price_date: localDate(),
-    items: snapshots.map((s) => ({ ticker: s.ticker, price: prices[s.ticker], ...s.rerun })),
-  });
-}
-
-/** Get AI investment recommendation for a single stock. */
-export async function getRecommendation(
-  snapshot: StockSnapshot,
-  methodology: Methodology
-): Promise<AIRecommendation> {
-  return apiPost('/api/recommendation', {
-    snapshot,
-    methodology,
-  });
-}
-
-/** Get AI comparative analysis + Bottom Line. Methodology must match the
- * cards (WO-ASA-004.4) so Graham reports narrate Graham verdicts. */
-export async function getComparativeAnalysis(
-  snapshots: StockSnapshot[],
-  methodology: Methodology = 'Growth & Quality'
-): Promise<{ analysis: string | null; plain_summary?: string | null }> {
-  return apiPost('/api/comparative', { snapshots, methodology });
-}
-
-/** Export analysis as Word document (returns blob). */
-export async function exportWord(
-  snapshots: StockSnapshot[],
-  cachedAnalysis?: string,
-  plainSummary?: string,
-  methodology: Methodology = 'Growth & Quality'
-): Promise<Blob> {
-  const headers = await getAuthHeaders();
-  const res = await fetchWithRetry(`${API_URL}/api/export/word`, {
+/** The report as a file. Word and PDF are printed by the server from one source. */
+export async function exportReport(kind: 'word' | 'pdf', r: ExportInput): Promise<Blob> {
+  const res = await fetchWithRetry(`${API_URL}/api/export/${kind}`, {
     method: 'POST',
-    headers,
+    headers: await getAuthHeaders(),
     body: JSON.stringify({
-      snapshots,
-      cached_analysis: cachedAnalysis,
-      plain_summary: plainSummary,
-      methodology,
+      snapshots: r.snapshots, recommendations: r.recommendations, cached_analysis: r.analysis, plain_summary: r.plainSummary,
+      methodology: r.methodology, compare: r.compare, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     }),
   });
   if (!res.ok) {
-    // 422 = report QA gate (WO-ASA-001 §5) — surface the reasons, don't swallow them
+    // 422 = the report checks refused it: show the reasons.
     const err = await res.json().catch(() => ({ detail: res.statusText }));
-    const e = new Error(typeof err.detail === 'string' ? err.detail : 'Export failed') as Error & { status?: number };
-    e.status = res.status;
-    throw e;
+    throw new ApiError(typeof err.detail === 'string' ? err.detail : 'Export failed', res.status);
   }
   return res.blob();
 }
@@ -143,40 +97,14 @@ export async function healthCheck(): Promise<boolean> {
   }
 }
 
-/**
- * Turn a thrown error into a user-friendly message.
- *
- * Two kinds of "looks like a network error" cases get reassuring messages:
- *   1. Fetch-level TypeError ("Load failed" on Safari, "Failed to fetch" on
- *      Chrome, "NetworkError" on Firefox) — the request never reached us.
- *   2. Generic 5xx with no useful detail.
- * In both cases no credits are charged (credits only deduct after a
- * successful snapshot returns).
- *
- * Pass `attemptedTickers` so users see which symbols to double-check.
- */
-export function friendlyErrorMessage(
-  err: unknown,
-  fallback = 'Something went wrong',
-  attemptedTickers?: string[],
-): string {
-  const msg = (err as { message?: string })?.message ?? '';
-  const isFetchLevelError =
-    err instanceof TypeError ||
-    /load failed|failed to fetch|networkerror|network error/i.test(msg);
-  const isVagueServerError = /^api error 5\d\d$/i.test(msg.trim());
-
-  if (isFetchLevelError || isVagueServerError) {
-    const tickerHint =
-      attemptedTickers && attemptedTickers.length > 0
-        ? ` for ${attemptedTickers.join(', ')}`
-        : '';
-    return (
-      `Couldn't complete the analysis${tickerHint} — no credits were used. ` +
-      `This is usually a brief network blip; please refresh and try again. ` +
-      `If it keeps failing, double-check that every ticker is a valid US-listed symbol ` +
-      `(rare, OTC, or delisted tickers sometimes can't be analyzed), or sign out and sign back in.`
-    );
+/** What went wrong with a check made before anything is run or charged. */
+export function friendlyErrorMessage(err: unknown, fallback: string): string {
+  const msg = (err as Error)?.message ?? '';
+  if (err instanceof TypeError || /load failed|failed to fetch|networkerror/i.test(msg)) {
+    return 'We could not reach our server. Please check your connection and try again. Nothing was run or charged.';
+  }
+  if (err instanceof ApiError && err.status >= 500) {
+    return `Our server reported a problem (code ${err.status}). Nothing was run or charged. Please try again in a minute.`;
   }
   return msg || fallback;
 }

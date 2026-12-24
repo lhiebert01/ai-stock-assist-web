@@ -1,7 +1,7 @@
 import { motion } from 'motion/react';
 import { Award, DollarSign, Banknote, Calendar, Sparkles, BookOpen } from 'lucide-react';
 import type { StockSnapshot, AIRecommendation, Methodology } from '../types/stock';
-import { formatPrice, ratingColor, frameworkLabel, formatDate } from '../lib/formatters';
+import { formatPrice, ratingColor, ratingWords, oldStatements, frameworkLabel, formatDate } from '../lib/formatters';
 
 interface ExecutiveSummaryProps {
   snapshots: StockSnapshot[];
@@ -13,7 +13,7 @@ interface ExecutiveSummaryProps {
 }
 
 function ratingBorderColor(rating: string): string {
-  const r = rating.toUpperCase();
+  const r = rating;
   if (r === 'BUY') return 'border-emerald-500/40';
   if (r === 'SELL') return 'border-red-500/40';
   if (r === 'NOT_RATED' || r === 'ERROR') return 'border-zinc-500/30';
@@ -82,17 +82,17 @@ export default function ExecutiveSummary({ snapshots, recommendations, methodolo
         <div className="flex flex-wrap gap-2">
           {snapshots.map((s) => {
             const rec = recommendations[s.ticker];
-            const rating = rec?.rating || 'N/A';
+            const rating = rec?.rating ?? 'ERROR';
             const colorClass = rec ? ratingColor(rating) : 'bg-zinc-500/15 text-zinc-400 border-zinc-500/30';
             const borderClass = rec ? ratingBorderColor(rating) : 'border-zinc-500/30';
             return (
               <div
                 key={s.ticker}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border ${borderClass} bg-[var(--color-surface-1)]`}
+                className={`flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-lg border ${borderClass} bg-[var(--color-surface-1)]`}
               >
                 <span className="font-bold font-mono text-sm">{s.ticker}</span>
                 <span className={`px-2 py-0.5 rounded text-xs font-bold border ${colorClass}`}>
-                  {rating === 'ERROR' ? 'N/A' : rating.replace(/_/g, ' ')}
+                  {ratingWords(rec, s)}
                 </span>
                 <span className="text-xs text-[var(--color-text-muted)] font-mono">{formatPrice(s.price)}</span>
               </div>
@@ -109,11 +109,12 @@ export default function ExecutiveSummary({ snapshots, recommendations, methodolo
               <div className="flex items-center gap-3 px-4 py-3 bg-[var(--color-surface-1)] rounded-xl border border-[var(--color-border)]/50">
                 <DollarSign className="w-5 h-5 text-yellow-400 shrink-0" />
                 <div className="min-w-0">
-                  <div className="text-xs text-[var(--color-text-muted)]">{snapshots.length === 2 ? 'Lower P/E (of the two)' : 'Best Value (P/E)'}</div>
+                  <div className="text-xs text-[var(--color-text-muted)]">{snapshots.length === 2 ? 'Lower P/E (of the two)' : 'Lowest P/E'}</div>
                   <div className="font-bold text-sm truncate">
                     {bestValue.ticker}{' '}
                     <span className="text-yellow-400 font-mono">{bestValue.trailing_pe?.toFixed(1)}x</span>
                   </div>
+                  {oldStatements(bestValue) && <div className="text-xs text-[var(--color-text-secondary)]">{oldStatements(bestValue)}</div>}
                 </div>
               </div>
             )}
@@ -121,11 +122,12 @@ export default function ExecutiveSummary({ snapshots, recommendations, methodolo
               <div className="flex items-center gap-3 px-4 py-3 bg-[var(--color-surface-1)] rounded-xl border border-[var(--color-border)]/50">
                 <Banknote className="w-5 h-5 text-cyan-400 shrink-0" />
                 <div className="min-w-0">
-                  <div className="text-xs text-[var(--color-text-muted)]">{snapshots.length === 2 ? 'Higher FCF Yield (of the two)' : 'Strongest Cash Flow'}</div>
+                  <div className="text-xs text-[var(--color-text-muted)]">{snapshots.length === 2 ? 'Higher FCF Yield (of the two)' : 'Highest FCF Yield'}</div>
                   <div className="font-bold text-sm truncate">
                     {bestCashFlow.ticker}{' '}
                     <span className="text-cyan-400 font-mono">{bestCashFlow.cash_flow.fcf_yield?.toFixed(2)}% FCF</span>
                   </div>
+                  {oldStatements(bestCashFlow) && <div className="text-xs text-[var(--color-text-secondary)]">{oldStatements(bestCashFlow)}</div>}
                 </div>
               </div>
             )}
