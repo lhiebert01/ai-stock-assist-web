@@ -1,5 +1,6 @@
 import { supabase } from '../supabase';
-import type { StockSnapshot, AIRecommendation, AnalyzeError, ChartData, CreditsInfo, DiscoveredStock, Methodology, SymbolFinding } from '../types/stock';
+import { localDate } from '../lib/price';
+import type { StockSnapshot, AIRecommendation, AnalyzeError, CreditsInfo, Methodology, SymbolFinding } from '../types/stock';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
@@ -52,8 +53,8 @@ async function apiPost<T>(path: string, body: unknown, maxRetries?: number): Pro
 }
 
 /** One-pass pre-flight classification of ALL symbols (VALID / ALIAS /
- * UNKNOWN / UNVERIFIABLE) against the backend's cached exchange directory —
- * never the rate-limited analysis vendor. */
+ * UNKNOWN), and whether the company's SEC filings can be analyzed (NOT_COVERED /
+ * UNREACHABLE). Nothing is charged. */
 export async function validateSymbols(symbols: string[]): Promise<{ findings: SymbolFinding[] }> {
   return apiPost('/api/validate-symbols', { symbols });
 }
@@ -62,35 +63,37 @@ export async function validateSymbols(symbols: string[]): Promise<{ findings: Sy
 export async function analyzeStocks(
   tickers: string[],
   methodology: Methodology,
-  compare: boolean
+  compare: boolean,
+  /** What the user typed and confirmed, in U.S. dollars, per ticker. */
+  prices: Record<string, number>
 ): Promise<{ snapshots: StockSnapshot[]; errors: AnalyzeError[]; credits?: CreditsInfo }> {
   // Sent once: this request is charged, so a lost reply must not send it again.
   // (validateSymbols runs just before and does the cold-start retrying.)
-  return apiPost('/api/analyze', { tickers, methodology, compare }, 1);
+  return apiPost('/api/analyze', { tickers, methodology, compare, prices, price_date: localDate() }, 1);
+}
+
+/** The same companies and filings at new prices. Never charged. */
+export async function revalue(
+  snapshots: StockSnapshot[],
+  methodology: Methodology,
+  prices: Record<string, number>
+): Promise<{ snapshots: StockSnapshot[]; errors: AnalyzeError[]; compare: boolean }> {
+  return apiPost('/api/revalue', {
+    methodology,
+    price_date: localDate(),
+    items: snapshots.map((s) => ({ ticker: s.ticker, price: prices[s.ticker], ...s.rerun })),
+  });
 }
 
 /** Get AI investment recommendation for a single stock. */
 export async function getRecommendation(
   snapshot: StockSnapshot,
-  methodology: Methodology,
-  comparativeContext?: string,
-  timingAnchor?: { date: string; price?: number } | null
+  methodology: Methodology
 ): Promise<AIRecommendation> {
   return apiPost('/api/recommendation', {
     snapshot,
     methodology,
-    comparative_context: comparativeContext,
-    timing_anchor: timingAnchor ?? undefined,
   });
-}
-
-/** Recompute only the timing panel (arithmetic, no AI call, no charge). */
-export async function getTiming(
-  snapshot: StockSnapshot,
-  methodology: Methodology,
-  anchor: { date: string } | null
-): Promise<Pick<AIRecommendation, 'timing'>> {
-  return apiPost('/api/recommendation', { snapshot, methodology, timing_anchor: anchor ?? undefined, timing_only: true });
 }
 
 /** Get AI comparative analysis + Bottom Line. Methodology must match the
@@ -102,25 +105,9 @@ export async function getComparativeAnalysis(
   return apiPost('/api/comparative', { snapshots, methodology });
 }
 
-/** Get OHLCV chart data for a ticker. */
-export async function getChartData(
-  ticker: string,
-  period: string
-): Promise<ChartData> {
-  return apiPost('/api/chart-data', { ticker, period });
-}
-
-/** Discover stocks by category (screener). */
-export async function discoverStocks(
-  category: string
-): Promise<{ stocks: DiscoveredStock[] }> {
-  return apiPost('/api/discover', { category });
-}
-
 /** Export analysis as Word document (returns blob). */
 export async function exportWord(
   snapshots: StockSnapshot[],
-  windowLabel: string,
   cachedAnalysis?: string,
   plainSummary?: string,
   methodology: Methodology = 'Growth & Quality'
@@ -131,7 +118,6 @@ export async function exportWord(
     headers,
     body: JSON.stringify({
       snapshots,
-      window_label: windowLabel,
       cached_analysis: cachedAnalysis,
       plain_summary: plainSummary,
       methodology,
@@ -163,8 +149,7 @@ export async function healthCheck(): Promise<boolean> {
  * Two kinds of "looks like a network error" cases get reassuring messages:
  *   1. Fetch-level TypeError ("Load failed" on Safari, "Failed to fetch" on
  *      Chrome, "NetworkError" on Firefox) — the request never reached us.
- *   2. Generic 5xx with no useful detail — backend may have hung on a
- *      ticker yfinance couldn't resolve.
+ *   2. Generic 5xx with no useful detail.
  * In both cases no credits are charged (credits only deduct after a
  * successful snapshot returns).
  *

@@ -100,7 +100,7 @@ export default function WatchlistPage({ userId, onAnalyze }: WatchlistPageProps)
       <div className="text-center mb-8">
         <h1 className="text-2xl sm:text-3xl font-bold mb-2">Watchlist</h1>
         <p className="text-[var(--color-text-secondary)] text-sm">
-          Stocks you're tracking — select any and re-analyze them at today's prices
+          Stocks you're tracking — select any and analyze them at the price you enter
         </p>
       </div>
 
@@ -133,7 +133,7 @@ export default function WatchlistPage({ userId, onAnalyze }: WatchlistPageProps)
             </button>
           </div>
           <p className="text-xs text-[var(--color-text-muted)] mt-2 px-1">
-            Adding to your watchlist is free — analysis credits are only used when you click "Analyze at today's prices."
+            Adding to your watchlist is free — analysis credits are only used when you run an analysis.
           </p>
           {addNote && <p className="text-xs text-amber-400 mt-1 px-1">{addNote}</p>}
         </div>
@@ -164,7 +164,7 @@ export default function WatchlistPage({ userId, onAnalyze }: WatchlistPageProps)
                   className="flex items-center gap-2 px-5 py-2.5 bg-[var(--color-accent)] text-[var(--color-surface-0)] rounded-lg font-bold hover:brightness-110 transition-all"
                 >
                   <BarChart3 className="w-4 h-4" />
-                  Analyze at today's prices ({selected.size} {selected.size > 1 ? 'analyses' : 'analysis'})
+                  Analyze ({selected.size} {selected.size > 1 ? 'analyses' : 'analysis'})
                 </button>
               </div>
             </div>

@@ -7,11 +7,11 @@ import type { StockSnapshot, AIRecommendation, Methodology } from '../types/stoc
 import { analysesLeft, canCompare, type Balance, type UserProfile } from '../types/user';
 import { startCheckout } from '../services/billing';
 import { PACK_ANALYSES, PRICES, dollars } from '../../shared/plans.js';
-import { analyzeStocks, getRecommendation, getComparativeAnalysis, validateSymbols, friendlyErrorMessage } from '../services/stockApi';
+import { analyzeStocks, validateSymbols, friendlyErrorMessage } from '../services/stockApi';
+import { saveReport, writeUp } from '../services/reports';
 import type { SymbolFinding } from '../types/stock';
-import { SEGMENT_ALIASES } from '../lib/symbols';
 import { listWatchlist, addToWatchlist, removeFromWatchlist } from '../services/watchlistApi';
-import { supabase } from '../supabase';
+import PriceEntry from './PriceEntry';
 import StockCard from './StockCard';
 import ComparisonTable from './ComparisonTable';
 import BottomLine from './BottomLine';
@@ -43,6 +43,8 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
   // Pre-flight findings (batch validation directive): ONE panel listing every
   // non-valid symbol with its per-item action — never fail-fast one at a time.
   const [findings, setFindings] = useState<SymbolFinding[]>([]);
+  // Checked companies waiting for the user's share prices.
+  const [toPrice, setToPrice] = useState<SymbolFinding[]>([]);
   // Set when a request needs more analyses than the account has: nothing runs.
   const [shortBy, setShortBy] = useState<{ needed: number; have: number } | null>(null);
   const [useEarlier, setUseEarlier] = useState(false);
@@ -73,6 +75,10 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
   };
 
   const credits = analysesLeft(userProfile);
+  // Read after the symbol check, by which time a balance still loading when the
+  // button was pressed has arrived. Unknown is not zero: the server decides.
+  const available = useRef(Infinity);
+  available.current = userProfile ? credits : Infinity;
   // On the Investor plan the monthly allowance is always used first, so spending earlier credits on
   // Multi-Stock Compare is the user's own choice.
   const mustChoose = userProfile?.active_plan === 'investor' && canCompare(userProfile);
@@ -86,51 +92,44 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
       .slice(0, 10);
 
     if (tickers.length === 0) return;
+    const distinct = [...new Set(tickers)];
     setShortBy(null);
+    setFindings([]);
+    setToPrice([]);
+    setErrors([]);
 
     // ── Batch pre-flight (one pass, ALL findings) ─────────────────────
-    // Classifies every symbol before any analysis or credit spend:
-    // VALID | ALIAS | UNKNOWN | UNVERIFIABLE. One resolution panel, one
-    // press — never N resolve→re-press cycles. Skipped when called with an
-    // already-resolved override list.
-    if (!tickersOverride) {
-      setErrors([]);
-      let classified: SymbolFinding[] | null = null;
-      try {
-        setLoadingStep('Checking symbols...');
-        setLoading(true);
-        classified = (await validateSymbols(tickers)).findings;
-      } catch {
-        // Validation service unreachable — fall back to the local alias map
-        // so segment names still get caught; unknown symbols will surface
-        // with friendly copy at analysis time.
-        classified = tickers.map((t) => (SEGMENT_ALIASES[t]
-          ? { symbol: t, status: 'ALIAS' as const, suggested: SEGMENT_ALIASES[t].ticker, note: SEGMENT_ALIASES[t].note }
-          : { symbol: t, status: 'VALID' as const }));
-      }
-      const issues = classified.filter((f) => f.status !== 'VALID');
-      if (issues.length > 0) {
-        setLoading(false);
-        setLoadingStep('');
-        // Default resolutions: alias → replace with parent; unknown → remove;
-        // unverifiable → keep (user may know better than a stale directory)
-        setFindings(issues.map((f) => ({
-          ...f,
-          action: f.status === 'ALIAS' ? 'replace' : f.status === 'UNKNOWN' ? 'remove' : 'keep',
-        })));
-        return;
-      }
-    }
-    setFindings([]);
-
-    const distinct = [...new Set(tickers)];
-    if (credits < distinct.length) {
+    // Every symbol is checked, and every company's filings confirmed usable,
+    // before a price is asked for and before any credit is spent. One panel,
+    // one press — never N resolve→re-press cycles.
+    let classified: SymbolFinding[];
+    try {
+      setLoadingStep('Checking the companies and their latest filings...');
+      setLoading(true);
+      classified = (await validateSymbols(distinct)).findings;
+    } catch (err) {
+      setErrors([friendlyErrorMessage(err, 'We could not check these tickers. Please try again.', distinct)]);
+      return;
+    } finally {
       setLoading(false);
       setLoadingStep('');
-      setShortBy({ needed: distinct.length, have: credits });
+    }
+    const issues = classified.filter((f) => f.status !== 'VALID');
+    if (issues.length > 0) {
+      setFindings(issues.map((f) => ({ ...f, action: f.status === 'ALIAS' ? 'replace' : 'remove' })));
       return;
     }
+    if (available.current < distinct.length) {
+      setShortBy({ needed: distinct.length, have: available.current });
+      return;
+    }
+    setToPrice(classified);
+  };
 
+  /** Runs once the user has typed and confirmed every price. */
+  const runAnalysis = async (prices: Record<string, number>) => {
+    const distinct = toPrice.map((c) => c.symbol);
+    setToPrice([]);
     setLoading(true);
     setErrors([]);
     setNotices([]);
@@ -141,8 +140,8 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
 
     try {
       // Step 1: Fetch snapshots
-      setLoadingStep(`Analyzing ${tickers.join(', ')}...`);
-      const result = await analyzeStocks(distinct, methodology, canCompare(userProfile, distinct.length) && (!mustChoose || useEarlier));
+      setLoadingStep(`Analyzing ${distinct.join(', ')}...`);
+      const result = await analyzeStocks(distinct, methodology, canCompare(userProfile, distinct.length) && (!mustChoose || useEarlier), prices);
       const compare = result.snapshots.length < 2 || result.credits?.compare === true;
       setCompareOn(compare);
       // Show the new balance at once: the server has already charged for this run.
@@ -161,35 +160,12 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
         return;
       }
 
-      // Step 2: Comparative analysis + Bottom Line. At N=1 the backend returns
-      // no comparative text (nothing to rank) and a single-stock-voice Bottom
-      // Line instead (WO-ASA-002.19).
-      let comparativeText: string | null = null; // kept ONLY for the history save
-      let plainSummaryText: string | null = null;
-      if (compare) {
-        setLoadingStep(result.snapshots.length >= 2 ? 'Generating comparative analysis...' : 'Writing the Bottom Line...');
-        const comp = await getComparativeAnalysis(result.snapshots, methodology);
-        setComparativeAnalysis(comp.analysis || null);
-        setPlainSummary(comp.plain_summary || null);
-        comparativeText = comp.analysis || null; // NOT passed to per-stock recs — decouple stays intact
-        plainSummaryText = comp.plain_summary || null;
-      }
-
-      // Step 3: Individual recommendations
-      // NOTE: recommendations are STANDALONE — we deliberately do NOT pass the
-      // comparative context, so a ticker's BUY/HOLD/SELL depends only on its own
-      // fundamentals, never on which peers it was batched with.
-      setLoadingStep('Generating AI recommendations...');
-      const recs: Record<string, AIRecommendation> = {};
-      for (const snap of result.snapshots) {
-        try {
-          const rec = await getRecommendation(snap, methodology);
-          recs[snap.ticker] = rec;
-          setRecommendations((prev) => ({ ...prev, [snap.ticker]: rec }));
-        } catch {
-          recs[snap.ticker] = { rating: 'ERROR', text: 'Failed to generate recommendation', has_recommendation: false };
-        }
-      }
+      // Step 2: the comparison, the Bottom Line and the ratings.
+      const written = await writeUp(result.snapshots, methodology, compare, setLoadingStep, (w) => {
+        setComparativeAnalysis(w.comparative);
+        setPlainSummary(w.plain);
+        setRecommendations(w.recs);
+      });
 
       // Low-credit nudge: warn BEFORE the user hits the 0-credit wall
       const remainingNow = result.credits?.remaining ?? Math.max(0, credits - result.snapshots.length);
@@ -201,30 +177,7 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
         ]);
       }
 
-      // Save to analysis history. Supabase returns errors rather than throwing,
-      // so CHECK the result — a silent failure here once hid a broken History
-      // save for 5 days. plain_summary is retried without in case the column
-      // migration hasn't run yet.
-      const baseRow = {
-        user_id: userId,
-        tickers: result.snapshots.map((s) => s.ticker),
-        methodology,
-        snapshots: result.snapshots,
-        recommendation: recs,
-        comparative_analysis: comparativeText,
-      };
-      let saveError: string | null = null;
-      try {
-        const { error } = await supabase.from('analysis_history').insert({ ...baseRow, plain_summary: plainSummaryText });
-        if (error) {
-          const retry = await supabase.from('analysis_history').insert(baseRow);
-          saveError = retry.error ? retry.error.message : null;
-        }
-      } catch (histErr) {
-        saveError = (histErr as Error)?.message || 'unknown error';
-      }
-      if (saveError) {
-        console.error('[History] Failed to save:', saveError);
+      if (!(await saveReport(userId, methodology, result.snapshots, written))) {
         setNotices((prev) => [...prev,
           'Your analysis is complete, but saving it to History failed — this report won\'t appear in your History list.',
         ]);
@@ -235,7 +188,7 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
         setShortBy({ needed: distinct.length, have: Number(/you have (\d+)/.exec((err as Error).message)?.[1] ?? 0) });
         return;
       }
-      setErrors([friendlyErrorMessage(err, 'Analysis failed', tickers)]);
+      setErrors([friendlyErrorMessage(err, 'Analysis failed', distinct)]);
     } finally {
       setLoading(false);
       setLoadingStep('');
@@ -248,9 +201,9 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
 
   // Row buttons act IMMEDIATELY (owner tweak): the input text and the row
   // update on click — no second press needed for that symbol.
-  const applyFinding = (symbol: string, action: 'replace' | 'remove' | 'keep') => {
+  const applyFinding = (symbol: string, action: 'replace' | 'remove') => {
     const f = findings.find((x) => x.symbol === symbol);
-    const replacement = action === 'replace' && f?.suggested ? f.suggested : action === 'keep' ? symbol : null;
+    const replacement = action === 'replace' && f?.suggested ? f.suggested : null;
     setInput((prev) =>
       prev
         .split(/([\s,]+)/) // keep separators so the rest of the input is untouched
@@ -271,7 +224,6 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
       const f = bySymbol.get(t);
       if (!f) { resolved.push(t); continue; }
       if (f.action === 'replace' && f.suggested) resolved.push(f.suggested);
-      else if (f.action === 'keep') resolved.push(t);
       // 'remove' → skip
     }
     const deduped = [...new Set(resolved)];
@@ -297,7 +249,7 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
           <input
             type="text"
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(e) => { setInput(e.target.value); setToPrice([]); }}
             onKeyDown={handleKeyDown}
             placeholder="AAPL MSFT GOOGL AMZN NVDA"
             className="w-full pl-12 pr-36 py-4 bg-[var(--color-surface-2)] border border-[var(--color-border)] rounded-xl text-lg font-mono text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:ring-2 focus:ring-[var(--color-accent)]/30 focus:border-[var(--color-accent)] transition-all outline-none"
@@ -393,6 +345,16 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
         )}
       </div>
 
+      {!loading && toPrice.length > 0 && (
+        <PriceEntry
+          companies={toPrice.map((c) => ({ ticker: c.symbol, name: c.name, units: c.units, adr: c.adr }))}
+          cost={`Uses ${toPrice.length} ${toPrice.length === 1 ? 'analysis' : 'analyses'}.`}
+          startLabel={toPrice.length === 1 ? 'Yes, start the analysis' : 'Yes, start the analyses'}
+          onStart={runAnalysis}
+          onCancel={() => setToPrice([])}
+        />
+      )}
+
       <MetricsGlossary open={glossaryOpen} onClose={() => setGlossaryOpen(false)} />
 
       {/* Loading State */}
@@ -426,8 +388,7 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
                 <span className="font-mono font-bold text-sm">{f.symbol}</span>
                 <span className="text-[var(--color-text-secondary)] flex-1 min-w-[180px]">
                   {f.status === 'ALIAS' && <>{f.note} (<span className="font-mono font-bold">{f.suggested}</span>)</>}
-                  {f.status === 'UNKNOWN' && <>{f.note}</>}
-                  {f.status === 'UNVERIFIABLE' && <>{f.note}</>}
+                  {f.status !== 'ALIAS' && f.note}
                 </span>
                 <div className="flex gap-1.5">
                   {f.status === 'ALIAS' && (
@@ -438,12 +399,12 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
                       Use {f.suggested}
                     </button>
                   )}
-                  {f.status === 'UNVERIFIABLE' && (
+                  {f.status === 'UNREACHABLE' && (
                     <button
-                      onClick={() => applyFinding(f.symbol, 'keep')}
+                      onClick={() => handleAnalyze()}
                       className="px-2.5 py-1 rounded-md font-bold bg-[var(--color-accent)]/15 text-[var(--color-accent)] hover:bg-[var(--color-accent)]/25 transition-all"
                     >
-                      Keep anyway
+                      Check again
                     </button>
                   )}
                   <button
@@ -467,7 +428,7 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
               onClick={applyResolutionsAndAnalyze}
               className="px-5 py-2.5 bg-[var(--color-accent)] text-[var(--color-surface-0)] rounded-lg text-sm font-bold hover:brightness-110 transition-all"
             >
-              Resolve all & Analyze
+              Apply and continue
             </button>
           </div>
         </div>

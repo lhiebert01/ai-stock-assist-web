@@ -77,7 +77,7 @@ export default function RecommendationCard({ recommendation, methodology }: Reco
           <div>
             <h4
               className="text-sm font-bold"
-              title="AI Stock Assist evaluates this stock using the methodology shown — independent from the Wall Street analyst consensus shown in the header. The two views may differ."
+              title="AI Stock Assist evaluates this stock using the methodology shown, from the company's filings and the share price on this card."
             >
               AI Stock Assist Verdict — <span className={config.text}>{frameworkLabel(methodology)}</span>
             </h4>

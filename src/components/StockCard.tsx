@@ -1,22 +1,19 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
-  TrendingUp, TrendingDown, Globe, Building2, Factory,
+  TrendingUp, Globe, Building2, Factory,
   DollarSign, BarChart3, Activity, ChevronDown, ChevronUp,
   ExternalLink, AlertTriangle, Bookmark,
 } from 'lucide-react';
 import type { StockSnapshot, AIRecommendation, Methodology } from '../types/stock';
-import { formatPrice, humanMoney, pctFmt, changeColor, ratingColor, isFiniteNum, formatDebtEquity, formatDate, formatGrowthPct, SMALL_BASE_GROWTH_NOTE } from '../lib/formatters';
-import PriceChart from './PriceChart';
+import { formatPrice, humanMoney, isFiniteNum, formatDebtEquity, formatDate, formatGrowthPct, SMALL_BASE_GROWTH_NOTE } from '../lib/formatters';
+import { CREDIT_LINE } from '../lib/price';
 import RecommendationCard from './RecommendationCard';
-import TimingPanel from './TimingPanel';
-import VerdictReconciliation from './VerdictReconciliation';
 
 interface StockCardProps {
   snapshot: StockSnapshot;
   recommendation?: AIRecommendation;
   methodology: Methodology;
-  hideChart?: boolean;
   /** Watchlist wiring — omitted (undefined) when watchlists aren't available. */
   watched?: boolean;
   onWatchToggle?: () => void;
@@ -32,28 +29,32 @@ function ratingAccentBorder(rating: string | undefined): string {
   return 'border-l-[var(--color-border-light)]';
 }
 
+const MISSING = 'Not available';
+const money = (x: number | null | undefined) => (x == null ? MISSING : humanMoney(x));
+
 function MetricRow({ label, value, sub, tooltip }: { label: string; value: string; sub?: string; tooltip?: string }) {
   return (
     <div className="flex justify-between items-center py-2 border-b border-[var(--color-border)]/50 last:border-0" title={tooltip}>
       <span className="text-sm text-[var(--color-text-secondary)]">{label}{tooltip ? ' ⓘ' : ''}</span>
       <div className="text-right">
-        <span className="text-sm font-medium">{value}</span>
+        <span className={value === MISSING ? 'text-xs text-[var(--color-text-secondary)]' : 'text-sm font-medium'}>{value}</span>
         {sub && <span className="text-xs text-[var(--color-text-muted)] ml-1">{sub}</span>}
       </div>
     </div>
   );
 }
 
-export default function StockCard({ snapshot, recommendation, methodology, hideChart, watched, onWatchToggle }: StockCardProps) {
+export default function StockCard({ snapshot, recommendation, methodology, watched, onWatchToggle }: StockCardProps) {
   const [expanded, setExpanded] = useState(true);
   const s = snapshot;
   // Guard against non-finite P/E that can arrive as the string "Infinity" (crashes .toFixed)
   const peNum = isFiniteNum(s.trailing_pe) && s.trailing_pe > 0 ? s.trailing_pe : null;
-  const ch = s.changes;
+  // Reports saved before Dec 24, 2026 carry a price the user did not enter.
+  const hasGrowth = [s.growth.revenue_growth, s.growth.earnings_growth, s.growth.earnings_growth_5yr].some((v) => v != null);
+  const entered = s.price_entered_on;
   const cf = s.cash_flow;
   const sm = s.screening_metrics;
 
-  const analystRating = s.analyst.recommendation?.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) || '—';
   const bsHealth = sm.balance_sheet_health;
   const bsGrade =
     bsHealth == null ? '—' : bsHealth >= 80 ? 'A' : bsHealth >= 60 ? 'B' : bsHealth >= 40 ? 'C' : bsHealth >= 20 ? 'D' : 'F';
@@ -81,14 +82,6 @@ export default function StockCard({ snapshot, recommendation, methodology, hideC
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h3 className="text-lg font-bold truncate">{s.ticker}</h3>
-              <span
-                className={`px-2 py-0.5 rounded-md text-xs font-bold border ${ratingColor(analystRating)}`}
-                title={`Wall Street analyst consensus${
-                  s.analyst.num_analysts ? ` from ${s.analyst.num_analysts} analysts` : ''
-                }. This reflects 12-month price targets and earnings momentum — separate from AI Stock Assist's verdict shown below.`}
-              >
-                Wall St: {analystRating}
-              </span>
             </div>
             <p className="text-sm text-[var(--color-text-secondary)] truncate">{s.name}</p>
           </div>
@@ -115,14 +108,7 @@ export default function StockCard({ snapshot, recommendation, methodology, hideC
           )}
           <div className="text-right hidden sm:block">
             <div className="text-xl font-bold font-mono">{formatPrice(s.price)}</div>
-            <div className={`text-sm font-medium ${changeColor(ch.daily_pct)}`}>
-              {ch.daily_pct != null && ch.daily_pct >= 0 ? (
-                <TrendingUp className="w-3.5 h-3.5 inline mr-1" />
-              ) : (
-                <TrendingDown className="w-3.5 h-3.5 inline mr-1" />
-              )}
-              {pctFmt(ch.daily_pct)} today
-            </div>
+            <div className="text-xs text-[var(--color-text-secondary)]">share price</div>
           </div>
           {expanded ? <ChevronUp className="w-5 h-5 text-[var(--color-text-muted)]" /> : <ChevronDown className="w-5 h-5 text-[var(--color-text-muted)]" />}
         </div>
@@ -153,13 +139,15 @@ export default function StockCard({ snapshot, recommendation, methodology, hideC
                 </div>
               )}
 
-              {/* Price on mobile */}
-              <div className="sm:hidden flex items-center justify-between">
-                <span className="text-2xl font-bold font-mono">{formatPrice(s.price)}</span>
-                <span className={`text-sm font-medium ${changeColor(ch.daily_pct)}`}>
-                  {pctFmt(ch.daily_pct)} today
+              {/* The price every ratio below is built on, and where it came from */}
+              <p className="text-sm">
+                <span className="text-[var(--color-text-secondary)]">
+                  {entered
+                    ? <>Share price entered by you on {formatDate(entered)}: </>
+                    : <>Share price when this report was saved, {formatDate(s.data_vintage?.prices_as_of ?? s.as_of)}: </>}
                 </span>
-              </div>
+                <span className="font-bold font-mono">{formatPrice(s.price)}</span>
+              </p>
 
               {/* AI Summary */}
               <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed bg-[var(--color-surface-1)] rounded-xl p-4 border border-[var(--color-border)]/50">
@@ -173,9 +161,9 @@ export default function StockCard({ snapshot, recommendation, methodology, hideC
                     <Building2 className="w-3 h-3" /> {s.exchange}
                   </span>
                 )}
-                {s.sector && (
+                {(s.industry || s.sector) && (
                   <span className="flex items-center gap-1 px-2.5 py-1 bg-[var(--color-surface-3)] rounded-lg">
-                    <Factory className="w-3 h-3" /> {s.sector}
+                    <Factory className="w-3 h-3" /> {s.industry || s.sector}
                   </span>
                 )}
                 {s.website && (
@@ -185,82 +173,44 @@ export default function StockCard({ snapshot, recommendation, methodology, hideC
                 )}
               </div>
 
-              {/* Analyst Target */}
-              {s.analyst.target_price != null && s.price != null && (
-                <div className="flex items-center gap-4 px-4 py-3 bg-[var(--color-surface-1)] rounded-xl border border-[var(--color-border)]/50">
-                  <div
-                    className="text-sm text-[var(--color-text-secondary)]"
-                    title="12-month price target — the average of forecasts published by Wall Street equity analysts covering this stock."
-                  >
-                    Analyst Target
-                  </div>
-                  <div className="font-bold font-mono">{formatPrice(s.analyst.target_price)}</div>
-                  {(() => {
-                    const upside = ((s.analyst.target_price! - s.price!) / s.price!) * 100;
-                    return (
-                      <span className={`text-sm font-mono font-medium ${upside >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                        {upside >= 0 ? '+' : ''}{upside.toFixed(1)}% {upside >= 0 ? 'upside' : 'downside'}
+              {/* Graham Number: from the filed earnings and book value, not a forecast */}
+              {entered && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 bg-[var(--color-surface-1)] rounded-xl border border-[var(--color-border)]/50">
+                  <div className="text-sm text-[var(--color-text-secondary)]">Graham Number</div>
+                  {s.graham_number != null && s.price ? (
+                    <>
+                      <div className="font-bold font-mono">{formatPrice(s.graham_number)}</div>
+                      <span className="text-sm font-medium">
+                        {Math.abs(((s.graham_number - s.price) / s.price) * 100).toFixed(0)}% {s.graham_number >= s.price ? 'above' : 'below'} your price
                       </span>
-                    );
-                  })()}
-                  {s.analyst.num_analysts != null && (
-                    <span className="text-xs text-[var(--color-text-muted)] ml-auto">{s.analyst.num_analysts} analysts</span>
-                  )}
+                    </>
+                  ) : <div className="text-xs text-[var(--color-text-secondary)]">{MISSING}</div>}
+                  <span className="text-xs text-[var(--color-text-secondary)] basis-full">
+                    {s.graham_number != null
+                      ? "Benjamin Graham's ceiling for a conservative buyer, from the filed earnings and book value. Not a forecast."
+                      : 'It needs positive earnings and a book value that can be read from the filings.'}
+                  </span>
                 </div>
               )}
-
-              {/* Verdict reconciliation — shown only when both ratings are available */}
-              <VerdictReconciliation
-                analystRaw={s.analyst.recommendation}
-                aiRating={recommendation?.rating}
-                methodology={methodology}
-              />
-
-              {/* Chart */}
-              {hideChart ? (
-                <div className="flex items-center gap-2 px-4 py-3 bg-[var(--color-surface-1)] rounded-xl border border-[var(--color-border)]/50 text-sm text-[var(--color-text-muted)]">
-                  Price: <span className="font-mono font-bold text-[var(--color-text-primary)]">{formatPrice(s.price)}</span>
-                  <span className="ml-1">as of {formatDate(s.as_of)}</span>
-                </div>
-              ) : (
-                <PriceChart ticker={s.ticker} />
-              )}
-
-              {/* Performance Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {[
-                  { label: 'Daily', value: ch.daily_pct },
-                  { label: 'Monthly', value: ch.m_window_pct },
-                  { label: 'YTD', value: ch.ytd_pct },
-                  { label: '1 Year', value: ch.y1_pct },
-                ].map((p) => (
-                  <div key={p.label} className="bg-[var(--color-surface-1)] rounded-xl p-3 border border-[var(--color-border)]/50">
-                    <div className="text-xs text-[var(--color-text-muted)] mb-1">{p.label}</div>
-                    <div className={`text-lg font-bold font-mono ${changeColor(p.value)}`}>
-                      {pctFmt(p.value)}
-                    </div>
-                  </div>
-                ))}
-              </div>
 
               {/* Metrics Panels */}
-              <div className={`grid grid-cols-1 gap-4 ${s.growth.cagr_3yr != null || s.growth.revenue_growth != null ? 'md:grid-cols-4' : 'md:grid-cols-3'}`}>
+              <div className={`grid grid-cols-1 gap-4 ${hasGrowth ? 'md:grid-cols-4' : 'md:grid-cols-3'}`}>
                 {/* Fundamentals */}
                 <div className="bg-[var(--color-surface-1)] rounded-xl p-4 border border-[var(--color-border)]/50">
                   <div className="flex items-center gap-2 mb-3">
                     <DollarSign className="w-4 h-4 text-[var(--color-accent)]" />
                     <h4 className="text-sm font-bold">Fundamentals</h4>
                   </div>
-                  <MetricRow label="Market Cap" value={humanMoney(s.market_cap)} />
-                  <MetricRow label="Revenue" value={humanMoney(s.latest_revenue)} />
+                  <MetricRow label="Market Cap" value={money(s.market_cap)} />
+                  <MetricRow label="Revenue" value={money(s.latest_revenue)} />
                   <MetricRow
                     label="P/E Ratio"
-                    value={peNum != null ? `${peNum.toFixed(2)}x` : 'N/A'}
-                    sub={peNum != null ? undefined : (cf.net_income != null && cf.net_income <= 0 ? 'No TTM profit' : 'Unavailable')}
+                    value={peNum != null ? `${peNum.toFixed(2)}x` : MISSING}
+                    sub={peNum != null ? undefined : (cf.net_income != null && cf.net_income <= 0 ? 'no profit' : undefined)}
                   />
-                  <MetricRow label="P/B Ratio" value={sm.price_to_book != null ? `${sm.price_to_book.toFixed(2)}x` : '—'} />
-                  <MetricRow label="ROE" value={sm.return_on_equity != null ? `${(sm.return_on_equity * 100).toFixed(1)}%` : '—'} />
-                  <MetricRow label="Profit Margin" value={sm.profit_margin != null ? `${(sm.profit_margin * 100).toFixed(1)}%` : '—'} />
+                  <MetricRow label="P/B Ratio" value={sm.price_to_book != null ? `${sm.price_to_book.toFixed(2)}x` : MISSING} />
+                  <MetricRow label="ROE" value={sm.return_on_equity != null ? `${(sm.return_on_equity * 100).toFixed(1)}%` : MISSING} />
+                  <MetricRow label="Profit Margin" value={sm.profit_margin != null ? `${(sm.profit_margin * 100).toFixed(1)}%` : MISSING} />
                 </div>
 
                 {/* Cash Flow */}
@@ -271,25 +221,25 @@ export default function StockCard({ snapshot, recommendation, methodology, hideC
                   </div>
                   <MetricRow
                     label="FCF Yield"
-                    value={cf.fcf_yield != null ? `${cf.fcf_yield.toFixed(2)}%` : '—'}
+                    value={cf.fcf_yield != null ? `${cf.fcf_yield.toFixed(2)}%` : MISSING}
                     sub={cf.free_cash_flow != null && cf.free_cash_flow < 0 ? 'negative FCF' : undefined}
                   />
                   {/* A price multiple over NEGATIVE cash flow is undefined, not a
                       small number — render n/m with the reason (WO-ASA-002.2) */}
                   <MetricRow
                     label="P/FCF"
-                    value={cf.p_fcf != null ? `${cf.p_fcf.toFixed(2)}x` : (cf.free_cash_flow != null && cf.free_cash_flow < 0 ? 'n/m' : '—')}
+                    value={cf.p_fcf != null ? `${cf.p_fcf.toFixed(2)}x` : (cf.free_cash_flow != null && cf.free_cash_flow < 0 ? 'n/m' : MISSING)}
                     sub={cf.p_fcf == null && cf.free_cash_flow != null && cf.free_cash_flow < 0 ? 'negative FCF' : undefined}
                   />
                   <MetricRow
                     label="OCF/NI Ratio"
-                    value={cf.ocf_to_ni_ratio != null ? `${cf.ocf_to_ni_ratio.toFixed(2)}x` : '—'}
+                    value={cf.ocf_to_ni_ratio != null ? `${cf.ocf_to_ni_ratio.toFixed(2)}x` : MISSING}
                     sub={cf.ocf_to_ni_ratio != null ? (cf.ocf_to_ni_ratio >= 1.0 ? 'Quality' : cf.ocf_to_ni_ratio >= 0.8 ? 'Caution' : 'Red Flag') : undefined}
                   />
-                  <MetricRow label="Free Cash Flow" value={humanMoney(cf.free_cash_flow)} />
-                  <MetricRow label="Operating CF" value={humanMoney(cf.operating_cash_flow)} />
-                  {cf.capex != null && <MetricRow label="Capex" value={humanMoney(cf.capex)} />}
-                  <MetricRow label="Net Income" value={humanMoney(cf.net_income)} />
+                  <MetricRow label="Free Cash Flow" value={money(cf.free_cash_flow)} />
+                  <MetricRow label="Operating CF" value={money(cf.operating_cash_flow)} />
+                  {cf.capex != null && <MetricRow label="Capex" value={money(cf.capex)} />}
+                  <MetricRow label="Net Income" value={money(cf.net_income)} />
                   {/* Capex/FCF bridge (WO-ASA-002.9): shows WHY FCF is what it
                       is — an investment cycle reads very differently from
                       structural decline, and the framework's harshest signals
@@ -303,20 +253,20 @@ export default function StockCard({ snapshot, recommendation, methodology, hideC
                   )}
                 </div>
 
-                {/* Balance Sheet & Trading */}
+                {/* Balance Sheet */}
                 <div className="bg-[var(--color-surface-1)] rounded-xl p-4 border border-[var(--color-border)]/50">
                   <div className="flex items-center gap-2 mb-3">
                     <BarChart3 className="w-4 h-4 text-[var(--color-accent)]" />
                     <h4 className="text-sm font-bold">Balance Sheet</h4>
                   </div>
-                  <MetricRow label="Health Grade" value={bsGrade} sub={bsHealth != null ? `${bsHealth}/100` : undefined} />
-                  <MetricRow label="Current Ratio" value={sm.current_ratio != null ? `${sm.current_ratio.toFixed(2)}x` : '—'} />
-                  <MetricRow label="Debt/Equity" value={formatDebtEquity(sm.debt_to_equity)} />
-                  <MetricRow label="Quick Ratio" value={sm.quick_ratio != null ? `${sm.quick_ratio.toFixed(2)}x` : '—'} />
-                  <MetricRow label="Div Yield" value={sm.dividend_yield != null ? `${(sm.dividend_yield * 100).toFixed(2)}%` : '—'} />
+                  <MetricRow label="Health Grade" value={bsHealth == null ? MISSING : bsGrade} sub={bsHealth != null ? `${bsHealth}/100` : undefined} />
+                  <MetricRow label="Current Ratio" value={sm.current_ratio != null ? `${sm.current_ratio.toFixed(2)}x` : MISSING} />
+                  <MetricRow label="Debt/Equity" value={sm.debt_to_equity != null ? formatDebtEquity(sm.debt_to_equity) : MISSING} />
+                  <MetricRow label="Quick Ratio" value={sm.quick_ratio != null ? `${sm.quick_ratio.toFixed(2)}x` : MISSING} />
+                  <MetricRow label="Div Yield" value={sm.dividend_yield != null ? `${(sm.dividend_yield * 100).toFixed(2)}%` : MISSING} />
                   <MetricRow
                     label="Payout Ratio"
-                    value={sm.payout_ratio != null ? `${(sm.payout_ratio * 100).toFixed(0)}%` : '—'}
+                    value={sm.payout_ratio != null ? `${(sm.payout_ratio * 100).toFixed(0)}%` : MISSING}
                     sub={
                       sm.payout_ratio == null
                         ? undefined
@@ -327,33 +277,25 @@ export default function StockCard({ snapshot, recommendation, methodology, hideC
                         : 'Unsustainable'
                     }
                   />
-                  <MetricRow label="52W Range" value={`${formatPrice(s.panel.low_52w)} – ${formatPrice(s.panel.high_52w)}`} />
                 </div>
 
                 {/* Growth Metrics (4th panel, only when data exists) */}
-                {(s.growth.cagr_3yr != null || s.growth.revenue_growth != null) && (
+                {(hasGrowth) && (
                   <div className="bg-[var(--color-surface-1)] rounded-xl p-4 border border-[var(--color-border)]/50">
                     <div className="flex items-center gap-2 mb-3">
                       <TrendingUp className="w-4 h-4 text-[var(--color-accent)]" />
                       <h4 className="text-sm font-bold">Growth</h4>
                     </div>
-                    {/* cagr_* arrive as percents already (backend ×100) — no second ×100 */}
-                    <MetricRow label="CAGR 3yr" value={s.growth.cagr_3yr != null ? formatGrowthPct(s.growth.cagr_3yr) : '—'} />
-                    <MetricRow label="CAGR 5yr" value={s.growth.cagr_5yr != null ? formatGrowthPct(s.growth.cagr_5yr) : '—'} />
-                    <MetricRow label="Rev Growth" value={s.growth.revenue_growth != null ? formatGrowthPct(s.growth.revenue_growth * 100) : '—'} />
-                    <MetricRow label="Earn Growth" value={s.growth.earnings_growth != null ? formatGrowthPct(s.growth.earnings_growth * 100) : '—'} tooltip={s.growth.earnings_growth * 100 > 999 ? SMALL_BASE_GROWTH_NOTE : undefined} />
-                    <MetricRow label="Earn 5yr" value={s.growth.earnings_growth_5yr != null ? formatGrowthPct(s.growth.earnings_growth_5yr * 100) : '—'} tooltip={s.growth.earnings_growth_5yr! * 100 > 999 ? SMALL_BASE_GROWTH_NOTE : undefined} />
+                    <MetricRow label="Rev Growth" value={s.growth.revenue_growth != null ? formatGrowthPct(s.growth.revenue_growth * 100) : MISSING} />
+                    <MetricRow label="Earn Growth" value={s.growth.earnings_growth != null ? formatGrowthPct(s.growth.earnings_growth * 100) : MISSING} tooltip={s.growth.earnings_growth! * 100 > 999 ? SMALL_BASE_GROWTH_NOTE : undefined} />
+                    <MetricRow label="EPS Growth" value={s.growth.earnings_growth_5yr != null ? formatGrowthPct(s.growth.earnings_growth_5yr * 100) : MISSING} tooltip={s.growth.earnings_growth_5yr! * 100 > 999 ? SMALL_BASE_GROWTH_NOTE : undefined} />
                   </div>
                 )}
               </div>
 
-              {/* Stale-data marker. The "Data as of" line below always stated
-                  the true date, but a year-old date in small grey text reads
-                  the same as a current one — and Yahoo's TTM statements for the
-                  big US banks ran ~12 months behind while other sectors were
-                  current. Data problems degrade LOUDLY: this is the visible
-                  half; the verdict engine drops a confidence tier for the same
-                  fact. Bound lives on the backend (verdict.STALE_AFTER_MONTHS). */}
+              {/* Stale-data marker: an old date in small grey text reads the same as a
+                  current one, so it is said out loud. The verdict engine lowers its
+                  confidence for the same fact (verdict.STALE_AFTER_MONTHS). */}
               {s.data_vintage?.stale && (
                 <div
                   role="status"
@@ -364,34 +306,37 @@ export default function StockCard({ snapshot, recommendation, methodology, hideC
                     <span className="font-semibold">
                       Financial statements are about {Math.round(s.data_vintage.age_months ?? 0)} months old.
                     </span>{' '}
-                    The data provider has not published newer figures for {s.ticker}. Every number below is
-                    accurate for that period — but it describes the business as it was then, not today.
+                    {entered && (s.data_vintage.annual_only
+                      ? `${s.ticker} files full statements with the SEC once a year, and this is the latest set. `
+                      : `This is the latest set ${s.ticker} has filed. `)}
+                    The figures describe the business as it was then, not today.
                     Confidence is lowered accordingly.
                   </p>
                 </div>
               )}
 
-              {/* Data vintage + FX provenance (WO-ASA-001.1 / 001.4) */}
-              {(s.data_vintage?.statement_date || s.data_vintage?.period ||
-                (s.currency?.financial_currency && s.currency.financial_currency !== 'USD')) && (
-                <p className="text-[11px] leading-relaxed text-[var(--color-text-muted)] px-1">
-                  {(s.data_vintage?.statement_date || s.data_vintage?.period) && (
+              {/* Which filing, which period, which exchange rate */}
+              <div className="text-xs leading-relaxed text-[var(--color-text-secondary)] px-1 space-y-1">
+                <p>
+                  Figures for the {s.data_vintage?.period === 'TTM' ? 'twelve months' : 'period'} to {formatDate(s.data_vintage?.statement_date)}
+                  {s.data_vintage?.filing_date && (
                     <>
-                      Data as of {s.data_vintage?.statement_date ?? '—'} ({s.data_vintage?.period ?? 'latest statements'})
-                      {s.data_vintage?.prices_as_of && <>; prices as of {s.data_vintage.prices_as_of}</>}
-                      {s.data_vintage?.source && <> · statements from {s.data_vintage.source}</>}.{' '}
+                      . Latest filing used:{' '}
+                      {s.data_vintage.filing_url
+                        ? <a href={s.data_vintage.filing_url} target="_blank" rel="noopener noreferrer" className="underline hover:text-[var(--color-accent)]">{s.data_vintage.filing_form}, filed {formatDate(s.data_vintage.filing_date)}</a>
+                        : <>{s.data_vintage.filing_form}, filed {formatDate(s.data_vintage.filing_date)}</>}
                     </>
                   )}
-                  {s.currency?.financial_currency && s.currency.financial_currency !== 'USD' &&
-                    s.currency.fx_financial_to_usd != null && (
+                  .{' '}
+                  {s.currency?.financial_currency && s.currency.financial_currency !== 'USD' && s.currency.fx_financial_to_usd != null && (
                     <>
-                      Financials converted from {s.currency.financial_currency} to USD at{' '}
-                      {s.currency.fx_financial_to_usd.toFixed(4)}
-                      {s.currency.fx_financial_date && <> (FX as of {s.currency.fx_financial_date})</>}.
+                      Converted from {s.currency.financial_currency} at {s.currency.fx_financial_to_usd.toFixed(4)} U.S. dollars
+                      {s.currency.fx_financial_date && <> ({entered ? 'Federal Reserve rate, ' : ''}{formatDate(s.currency.fx_financial_date)})</>}.
                     </>
                   )}
                 </p>
-              )}
+                <p>{entered ? CREDIT_LINE : 'This report was saved before December 24, 2026, when the app used a different data source. Run a new analysis for figures taken from the latest SEC filings.'}</p>
+              </div>
 
               {/* P/E advisory — shown when valuation lacks a usable P/E (flows into PDF/print capture) */}
               {recommendation && peNum == null && (
@@ -401,8 +346,8 @@ export default function StockCard({ snapshot, recommendation, methodology, hideC
                     <span className="font-semibold text-[var(--color-text-primary)]">P/E not available</span>
                     {' — '}
                     {cf.net_income != null && cf.net_income <= 0
-                      ? `${s.ticker} is not profitable on a trailing-12-month basis (negative earnings)`
-                      : 'this metric is unavailable from the data source'}
+                      ? `${s.ticker} is not profitable in the period shown (negative earnings)`
+                      : 'this figure could not be built from the filings'}
                     . This rating relies on cash-flow metrics (FCF yield, P/FCF, OCF/NI); interpret the valuation accordingly.
                   </span>
                 </div>
@@ -411,12 +356,6 @@ export default function StockCard({ snapshot, recommendation, methodology, hideC
               {/* AI Recommendation */}
               {recommendation && (
                 <RecommendationCard recommendation={recommendation} methodology={methodology} />
-              )}
-
-              {/* Timing — separate, side-by-side dimension (WO-ASA-TIMING). Never
-                  merged with the verdict; may agree or disagree. */}
-              {recommendation?.timing && (
-                <TimingPanel timing={recommendation.timing} snapshot={snapshot} methodology={methodology} />
               )}
             </div>
           </motion.div>

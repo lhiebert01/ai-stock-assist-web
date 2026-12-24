@@ -19,12 +19,13 @@ function Badge({ color, children }: { color: 'green' | 'yellow' | 'red'; childre
   );
 }
 
-function MetricCard({ name, formula, benchmarks, interpretation, proTip }: {
+function MetricCard({ name, formula, benchmarks, interpretation, proTip, source }: {
   name: string;
   formula?: string;
   benchmarks: { color: 'green' | 'yellow' | 'red'; text: string }[];
   interpretation: string;
   proTip?: string;
+  source?: string;
 }) {
   return (
     <div className="bg-[var(--color-surface-2)] border border-[var(--color-border)] rounded-xl p-5 hover:border-[var(--color-accent)]/20 transition-all">
@@ -37,6 +38,11 @@ function MetricCard({ name, formula, benchmarks, interpretation, proTip }: {
       {proTip && (
         <p className="text-xs text-[var(--color-accent)] mt-2 leading-relaxed">
           <span className="font-bold">Pro tip:</span> {proTip}
+        </p>
+      )}
+      {source && (
+        <p className="text-xs text-[var(--color-text-secondary)] mt-2 leading-relaxed">
+          <span className="font-bold">Where it comes from:</span> {source}
         </p>
       )}
     </div>
@@ -163,7 +169,7 @@ export default function MetricsGuide({ onBack }: MetricsGuideProps) {
             },
             {
               title: 'The currency footnote',
-              body: 'Foreign companies report in their home currency — Danish kroner, Swiss francs, yen. We convert everything to US dollars at a single dated exchange rate, shown at the bottom of the card. Why it matters: a Danish company\'s "309 billion" in revenue is about $47 billion in dollars. Shown raw, that number would make the stock look six times cheaper than it is. If a card can\'t be converted cleanly, we don\'t show it at all.',
+              body: 'Foreign companies report in their home currency — Danish kroner, Swiss francs, yen. We convert everything to US dollars at a single dated Federal Reserve exchange rate, shown at the bottom of the card. Why it matters: a Danish company\'s "309 billion" in revenue is about $47 billion in dollars. Shown raw, that number would make the stock look six times cheaper than it is. If a card can\'t be converted cleanly, we don\'t show it at all.',
             },
             {
               title: 'n/m — "not meaningful"',
@@ -174,12 +180,12 @@ export default function MetricsGuide({ onBack }: MetricsGuideProps) {
               body: 'When some figures can\'t be fetched or verified, the card scores what did verify, lists exactly what\'s missing and why, and shows a confidence level. NOT RATED is reserved for the rare case we can\'t trust a stock\'s identity or currency at all — figures that contradict each other or can\'t be cleanly converted. Missing data is never treated as bad data; unverifiable data is never scored.',
             },
             {
-              title: 'Two views, one stock',
-              body: 'Every card shows Wall Street\'s consensus next to our framework\'s verdict. When they disagree sharply, the card says so and explains what each side is weighing. Disagreement isn\'t an error — it\'s information.',
+              title: 'The price is yours, the figures are filed',
+              body: 'You type the share price, and the card shows it with the date you entered it. Everything else comes from the company\'s filings with the U.S. Securities and Exchange Commission, and the card links to the latest one used. Market cap, P/E, FCF yield and every other price-based ratio follow from those two.',
             },
             {
               title: 'The bookmark / Save to Watchlist button',
-              body: 'Saves the stock so you can re-run it later at that day\'s prices with one click. Verdicts aren\'t permanent; prices move, quarters get reported, and a HOLD at $367 can be a different proposition at $290.',
+              body: 'Saves the stock so you can run it again later. To check a saved report at a new price, open it in History and choose Re-run with a new price. That is free until the company\'s next filing. Verdicts aren\'t permanent; prices move, quarters get reported, and a HOLD at $367 can be a different proposition at $290.',
             },
           ].map((c) => (
             <div key={c.title} className="bg-[var(--color-surface-2)] border border-[var(--color-border)] rounded-xl p-5">
@@ -210,6 +216,7 @@ export default function MetricsGuide({ onBack }: MetricsGuideProps) {
                 benchmarks={m.tiers}
                 interpretation={m.interpretation}
                 proTip={m.proTip}
+                source={m.source}
               />
             ))}
           </div>
@@ -254,7 +261,7 @@ export default function MetricsGuide({ onBack }: MetricsGuideProps) {
               sane price <em>today</em>. So a stock that has doubled can rate HOLD here while analysts say Strong
               Buy — and a beaten-down stock can rate BUY while the chart looks ugly. Neither view is "right." They
               answer different questions: <em>will the price go up soon?</em> versus <em>is this a good business at
-              this price?</em> We show you both on every card so you can pick the lens that matches your horizon.
+              this price?</em> Know which question you are asking, and pick the lens that matches your horizon.
             </p>
           </div>
           <div className="bg-[var(--color-surface-2)] border border-[var(--color-border)] rounded-xl p-5">
@@ -422,7 +429,7 @@ export default function MetricsGuide({ onBack }: MetricsGuideProps) {
             <li><span className="font-bold text-[var(--color-text-primary)]">2. Price is what you pay for cash, not for a story.</span> FCF yield tells you what the business actually hands back per dollar invested. Compare it to what a bond pays.</li>
             <li><span className="font-bold text-[var(--color-text-primary)]">3. Debt decides who survives.</span> A wonderful business with a fragile balance sheet is a wonderful business you might not own for long.</li>
             <li><span className="font-bold text-[var(--color-text-primary)]">4. One date per card, one currency per card, and "n/m" when a number would lie.</span> If a stat can't be verified, we say so instead of guessing.</li>
-            <li><span className="font-bold text-[var(--color-text-primary)]">5. Two honest views beat one confident one.</span> Wall Street answers "will it go up soon?" We answer "is it a good business at this price?" You get both.</li>
+            <li><span className="font-bold text-[var(--color-text-primary)]">5. A verdict belongs to one price on one day.</span> Change the price and the ratios change with it, and sometimes the verdict does too. Re-run a saved report when the price moves.</li>
           </ol>
           <p className="text-sm text-[var(--color-text-secondary)] mt-5 pt-4 border-t border-[var(--color-border)]/50">
             Graham needed a book because his readers had to compute all of this by hand from paper annual reports.

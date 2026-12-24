@@ -1,8 +1,11 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { ArrowLeft, Info, RefreshCw } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Info, Loader2, RefreshCw } from 'lucide-react';
 import type { FullHistoryEntry, Methodology } from '../types/stock';
 import { frameworkLabel } from '../lib/formatters';
+import { friendlyErrorMessage, revalue } from '../services/stockApi';
+import { saveReport, writeUp } from '../services/reports';
+import PriceEntry from './PriceEntry';
 import ExecutiveSummary from './ExecutiveSummary';
 import StockCard from './StockCard';
 import ComparisonTable from './ComparisonTable';
@@ -12,11 +15,14 @@ import BottomLine from './BottomLine';
 interface SavedAnalysisViewProps {
   entry: FullHistoryEntry;
   onBack: () => void;
-  /** Re-run these tickers at today's prices (spends credits). */
+  /** Start a new analysis of these tickers (spends credits). */
   onReanalyze?: (tickers: string) => void;
+  userId: string;
+  /** A free re-run was saved as its own report. */
+  onRerun: (entry: FullHistoryEntry) => void;
 }
 
-export default function SavedAnalysisView({ entry, onBack, onReanalyze }: SavedAnalysisViewProps) {
+export default function SavedAnalysisView({ entry, onBack, onReanalyze, userId, onRerun }: SavedAnalysisViewProps) {
   const resultsRef = useRef<HTMLDivElement>(null);
   const methodology = entry.methodology as Methodology;
   const snapshots = entry.snapshots || [];
@@ -26,6 +32,38 @@ export default function SavedAnalysisView({ entry, onBack, onReanalyze }: SavedA
 
   // Reports saved before plans existed all included the comparison.
   const compare = snapshots.length < 2 || comparativeAnalysis !== null || new Date(entry.created_at) < new Date('2026-12-25');
+
+  // Paid for on these filings: a new price is free. Reports from before the
+  // user entered the price carry no such proof and need a new analysis.
+  const free = snapshots.length > 0 && snapshots.every((s) => s.rerun);
+  const [asking, setAsking] = useState(false);
+  const [step, setStep] = useState<string | null>(null);
+  const [problems, setProblems] = useState<{ text: string; tickers?: string }[]>([]);
+
+  const rerun = async (prices: Record<string, number>) => {
+    setAsking(false);
+    setProblems([]);
+    setStep('Recalculating at your new price...');
+    try {
+      const r = await revalue(snapshots, methodology, prices);
+      const newer = r.errors.filter((e) => e.code === 'NEW_FILING').map((e) => e.ticker).join(' ');
+      setProblems(r.errors.map((e) => ({ text: e.error, tickers: e.code === 'NEW_FILING' ? newer : undefined })));
+      if (r.snapshots.length === 0) return;
+      const written = await writeUp(r.snapshots, methodology, r.compare, setStep);
+      const saved = await saveReport(userId, methodology, r.snapshots, written);
+      if (!saved) {
+        setProblems((p) => [...p, { text: 'The new valuation could not be saved to History, so it is not shown. No credit was used. Please try again.' }]);
+      } else if (r.errors.length === 0) {
+        onRerun(saved);
+      } else {
+        setProblems((p) => [...p, { text: `The new valuation of ${r.snapshots.map((s) => s.ticker).join(', ')} is saved in your History.` }]);
+      }
+    } catch (err) {
+      setProblems([{ text: friendlyErrorMessage(err, 'The new valuation could not be completed. No credit was used.', tickers) }]);
+    } finally {
+      setStep(null);
+    }
+  };
 
   const dateStr = new Date(entry.created_at).toLocaleDateString('en-US', {
     weekday: 'short',
@@ -55,19 +93,41 @@ export default function SavedAnalysisView({ entry, onBack, onReanalyze }: SavedA
       >
         <Info className="w-4 h-4 shrink-0" />
         <span>
-          Saved analysis from <strong>{dateStr}</strong> — prices and data reflect that point in time.
+          Saved analysis from <strong>{dateStr}</strong> — the share {tickers.length > 1 ? 'prices' : 'price'} and figures are from that day.
         </span>
-        {onReanalyze && (
+        {(free || onReanalyze) && !step && !asking && (
           <button
-            onClick={() => onReanalyze(tickers.join(' '))}
-            className="no-print ml-auto shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--color-accent)]/15 text-[var(--color-accent)] text-xs font-bold hover:bg-[var(--color-accent)]/25 transition-all"
-            title={`Run a fresh analysis of ${tickers.join(', ')} (uses ${tickers.length} credit${tickers.length > 1 ? 's' : ''})`}
+            onClick={() => (free ? setAsking(true) : onReanalyze?.(tickers.join(' ')))}
+            className="no-print ml-auto shrink-0 min-h-11 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--color-accent)]/15 text-[var(--color-accent)] text-xs font-bold hover:bg-[var(--color-accent)]/25 transition-all"
           >
             <RefreshCw className="w-3.5 h-3.5" />
-            Re-analyze at today's prices
+            {free ? 'Re-run with a new price (free)' : `New analysis (${tickers.length} credit${tickers.length > 1 ? 's' : ''})`}
           </button>
         )}
       </motion.div>
+
+      {asking && (
+        <PriceEntry
+          companies={snapshots.map((s) => ({ ticker: s.ticker, name: s.name, units: s.shares_outstanding, adr: s.adr_ratio != null && s.adr_ratio !== 1 }))}
+          cost="Free while the company's latest filing is the same."
+          startLabel="Yes, re-run the valuation"
+          onStart={rerun}
+          onCancel={() => setAsking(false)}
+        />
+      )}
+      {step && (
+        <p role="status" className="no-print flex items-center justify-center gap-2 mb-6 text-sm">
+          <Loader2 className="w-4 h-4 animate-spin text-[var(--color-accent)]" /> {step}
+        </p>
+      )}
+      {problems.map((p, i) => (
+        <div key={i} role="alert" className="no-print flex flex-wrap items-center gap-2 px-4 py-3 mb-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-amber-300 text-sm">
+          <AlertCircle className="w-4 h-4 shrink-0" /> <span className="flex-1 min-w-[200px]">{p.text}</span>
+          {p.tickers && onReanalyze && (
+            <button onClick={() => onReanalyze(p.tickers!)} className="min-h-11 px-3 py-1.5 rounded-lg border border-amber-500/40 text-xs font-bold hover:bg-amber-500/10">New analysis</button>
+          )}
+        </div>
+      ))}
 
       {/* Report actions */}
       <ReportActions
@@ -108,7 +168,6 @@ export default function SavedAnalysisView({ entry, onBack, onReanalyze }: SavedA
           />
         )}
 
-        {/* Stock Cards (no PriceChart — use hideChart prop) */}
         <div className="space-y-8">
           {snapshots.map((snap, i) => (
             <motion.div
@@ -121,7 +180,6 @@ export default function SavedAnalysisView({ entry, onBack, onReanalyze }: SavedA
                 snapshot={snap}
                 recommendation={recommendations[snap.ticker]}
                 methodology={methodology}
-                hideChart
               />
             </motion.div>
           ))}

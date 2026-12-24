@@ -9,7 +9,6 @@ import Navbar from './components/Navbar';
 import MarketingLanding from './components/MarketingLanding';
 import Auth from './components/Auth';
 import StockAnalyzer from './components/StockAnalyzer';
-import StockDiscovery from './components/StockDiscovery';
 import WatchlistPage from './components/WatchlistPage';
 import AnalysisHistory from './components/AnalysisHistory';
 import Pricing from './components/Pricing';
@@ -23,7 +22,7 @@ import Footer from './components/Footer';
 import { healthCheck } from './services/stockApi';
 import { track, trackOnce } from './lib/analytics';
 
-type View = 'landing' | 'analyzer' | 'discovery' | 'watchlist' | 'history' | 'pricing' | 'admin' | 'auth' | 'learn' | 'metrics' | 'privacy' | 'terms' | 'reset-password';
+type View = 'landing' | 'analyzer' | 'watchlist' | 'history' | 'pricing' | 'admin' | 'auth' | 'learn' | 'metrics' | 'privacy' | 'terms' | 'reset-password';
 
 export default function App() {
   const [user, setUser] = useState<AppUser | null>(null);
@@ -152,12 +151,12 @@ export default function App() {
   // AnalysisHistory; the section part routes here). Unknown hashes (in-page
   // guide anchors like #choosing-a-lens) are left alone.
   useEffect(() => {
-    const sections: View[] = ['landing', 'analyzer', 'discovery', 'watchlist', 'history', 'pricing', 'learn', 'metrics', 'privacy', 'terms'];
+    const sections: View[] = ['landing', 'analyzer', 'watchlist', 'history', 'pricing', 'learn', 'metrics', 'privacy', 'terms'];
     // /pricing is a shareable address; inside the app the view is #pricing.
     if (window.location.pathname === '/pricing') window.history.replaceState({}, '', `/${window.location.search}#pricing`);
     const onHash = () => {
       const name = window.location.hash.slice(1).split('/')[0];
-      const section = (name === 'payments' ? 'pricing' : name) as View; // older links
+      const section = (name === 'payments' ? 'pricing' : name === 'discovery' ? 'analyzer' : name) as View; // older links
       if (section && sections.includes(section)) {
         setView((curr) => {
           if (curr !== section) {
@@ -180,7 +179,7 @@ export default function App() {
     setView('landing');
   };
 
-  const handleDiscoveryAnalyze = (tickers: string) => {
+  const analyzeTickers = (tickers: string) => {
     setAnalyzerInput(tickers);
     navigateTo('analyzer');
   };
@@ -312,16 +311,12 @@ export default function App() {
           />
         )}
 
-        {view === 'discovery' && user && (
-          <StockDiscovery key={viewEpoch} onAnalyze={handleDiscoveryAnalyze} />
-        )}
-
         {view === 'watchlist' && user && (
-          <WatchlistPage key={viewEpoch} userId={user.id} onAnalyze={handleDiscoveryAnalyze} />
+          <WatchlistPage key={viewEpoch} userId={user.id} onAnalyze={analyzeTickers} />
         )}
 
         {view === 'history' && user && (
-          <AnalysisHistory key={viewEpoch} user={user} onReanalyze={handleDiscoveryAnalyze} />
+          <AnalysisHistory key={viewEpoch} user={user} onReanalyze={analyzeTickers} />
         )}
 
         {view === 'pricing' && (

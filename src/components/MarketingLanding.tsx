@@ -1,7 +1,7 @@
 import { motion } from 'motion/react';
 import {
   TrendingUp, BarChart3, Brain, Shield, Zap, ArrowRight,
-  CheckCircle2, ChevronDown, Sparkles, LineChart,
+  CheckCircle2, ChevronDown, Sparkles, FileText, RefreshCw,
   BookOpen, ExternalLink, Globe,
 } from 'lucide-react';
 import SEO from './SEO';
@@ -56,9 +56,9 @@ const features = [
     desc: 'Cash flow quality, balance sheet health, valuation metrics — the numbers Wall Street analysts use.',
   },
   {
-    icon: <LineChart className="w-6 h-6" />,
-    title: 'Interactive Charts',
-    desc: 'TradingView-powered charts with 8 time periods. Professional-grade price visualization.',
+    icon: <FileText className="w-6 h-6" />,
+    title: 'Figures From SEC Filings',
+    desc: 'Every financial figure comes from the company\'s own filings, and each analysis shows the date of the latest one used.',
   },
   {
     icon: <Zap className="w-6 h-6" />,
@@ -71,21 +71,23 @@ const features = [
     desc: 'Choose Graham Classic (Benjamin Graham\'s 1949 criteria, unmodified) or Growth & Quality (cash flow focus).',
   },
   {
-    icon: <Sparkles className="w-6 h-6" />,
-    title: 'Stock Discovery',
-    desc: 'Browse curated categories: undervalued large caps, tech growth, small cap gainers, and more.',
+    icon: <RefreshCw className="w-6 h-6" />,
+    title: 'Re-run at a New Price',
+    desc: 'You enter the share price. When it moves, re-run a saved valuation at the new price, free until the company\'s next filing.',
   },
 ];
 
 const faqs = [
   { question: 'Is AI Stock Assist free?', answer: 'You get 3 free analyses when you sign up, with no card needed. After that, choose a one-time pack of 5 analyses for $9.99, the Investor plan at $19 per month for 15 analyses each month, or the Pro plan at $39 per month for 40 analyses each month plus Multi-Stock Compare. Annual billing gives you two months free.' },
   { question: 'What AI powers the analysis?', answer: 'We use frontier AI models with a redundant backup provider for consistent availability.' },
-  { question: 'How accurate are the recommendations?', answer: 'Our AI analyzes real financial data from Yahoo Finance including cash flow, balance sheet, and valuation metrics. Recommendations are data-driven, not predictions. Always do your own due diligence.' },
-  { question: 'Can I export my analysis?', answer: 'Yes. Export any analysis as a formatted Word document with all metrics, charts, and AI recommendations included.' },
+  { question: 'How accurate are the recommendations?', answer: 'Our AI analyzes the financial statements each company files with the U.S. Securities and Exchange Commission, including cash flow, balance sheet, and valuation metrics, at the share price you enter. Recommendations are data-driven, not predictions. Always do your own due diligence.' },
+  { question: 'Where do the numbers come from?', answer: 'Financial statement figures come from company filings with the U.S. Securities and Exchange Commission. You enter the current share price, and every price-based ratio is worked out from it. Each analysis shows the date of the latest filing used.' },
+  { question: 'Which companies can I analyze?', answer: 'U.S. companies that file financial statements with the Securities and Exchange Commission, and many foreign companies listed in the U.S. that file annual reports there. Funds are not covered. If a company cannot be covered, the app says so before the analysis starts and no credit is used.' },
+  { question: 'Can I export my analysis?', answer: 'Yes. Export any analysis as a formatted Word document with all metrics and AI recommendations included.' },
 ];
 
 const stats = [
-  { value: '50+', label: 'Financial Metrics' },
+  { value: '20+', label: 'Financial Metrics' },
   { value: '<30s', label: 'Analysis Time' },
   { value: '2', label: 'AI Methodologies' },
   { value: '10', label: 'Stocks at Once' },

@@ -21,7 +21,6 @@ export default function ReportActions({ snapshots, methodology, comparativeAnaly
   const [exportBlocked, setExportBlocked] = useState(false);
 
   const tickers = snapshots.map((s) => s.ticker);
-  const windowLabel = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 
   const handlePdf = async () => {
     if (!resultsRef.current || pdfLoading) return;
@@ -40,7 +39,7 @@ export default function ReportActions({ snapshots, methodology, comparativeAnaly
     setWordLoading(true);
     setExportError(null);
     try {
-      const blob = await exportWord(snapshots, windowLabel, comparativeAnalysis || undefined, plainSummary || undefined, methodology);
+      const blob = await exportWord(snapshots, comparativeAnalysis || undefined, plainSummary || undefined, methodology);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -58,7 +57,7 @@ export default function ReportActions({ snapshots, methodology, comparativeAnaly
         setExportError(
           'This report can\'t be exported as a document — its saved data no longer passes our ' +
           'data-integrity checks (this typically affects analyses saved before the checks existed, ' +
-          'or runs made during a data-source outage). Re-run these tickers at today\'s prices for a ' +
+          'or runs made during a data-source outage). Run a new analysis of these tickers for a ' +
           'clean, exportable report. PDF and Print still capture the page as-is.'
         );
       } else {
@@ -106,7 +105,7 @@ export default function ReportActions({ snapshots, methodology, comparativeAnaly
               onClick={() => onReanalyze(tickers.join(' '))}
               className="mt-2 px-4 py-2 rounded-lg bg-[var(--color-accent)]/15 text-[var(--color-accent)] text-xs font-bold hover:bg-[var(--color-accent)]/25 transition-all"
             >
-              Re-run {tickers.join(', ')} at today's prices ({tickers.length} credit{tickers.length > 1 ? 's' : ''})
+              New analysis of {tickers.join(', ')} ({tickers.length} credit{tickers.length > 1 ? 's' : ''})
             </button>
           )}
         </div>

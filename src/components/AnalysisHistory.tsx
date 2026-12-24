@@ -9,7 +9,7 @@ import SavedAnalysisView from './SavedAnalysisView';
 
 interface AnalysisHistoryProps {
   user: AppUser;
-  /** Re-run a saved report's tickers at today's prices (spends credits). */
+  /** Start a new analysis of a saved report's tickers (spends credits). */
   onReanalyze?: (tickers: string) => void;
 }
 
@@ -94,9 +94,12 @@ export default function AnalysisHistory({ user, onReanalyze }: AnalysisHistoryPr
   if (selectedEntry) {
     return (
       <SavedAnalysisView
+        key={selectedEntry.id}
         entry={selectedEntry}
         onBack={closeEntry}
         onReanalyze={onReanalyze}
+        userId={user.id}
+        onRerun={(e) => { setEntries((prev) => [e, ...prev]); openEntry(e); window.scrollTo(0, 0); }}
       />
     );
   }

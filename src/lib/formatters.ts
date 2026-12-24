@@ -75,8 +75,8 @@ export const FRAMEWORK_EXPLAINERS: Record<string, string> = {
 };
 
 /** Debt/Equity — ONE convention everywhere (WO-ASA-METRICS-QUALITY): the ratio
- * with an "x" (e.g. 1.32x). The upstream value is a PERCENT (yfinance style:
- * 132.33 = 132.33% = 1.32x), so divide by 100. Cards, tables, guide, and reports
+ * with an "x" (e.g. 1.32x). The server sends a PERCENT
+ * (132.33 = 132.33% = 1.32x), so divide by 100. Cards, tables, guide, and reports
  * all format through here so the convention can never diverge again. */
 export function formatDebtEquity(x: number | null | undefined): string {
   if (x == null || !isFinite(x)) return '—';
@@ -99,7 +99,9 @@ export const SMALL_BASE_GROWTH_NOTE =
  *  with its true date rather than relabeled as today. */
 export function formatDate(iso: string | number | Date | null | undefined): string {
   if (iso == null) return '—';
-  const d = new Date(iso);
+  // A bare date is a calendar day, not midnight in London: without this, every
+  // reader west of Greenwich sees the day before.
+  const d = new Date(typeof iso === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T00:00` : iso);
   if (isNaN(d.getTime())) return '—';
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }

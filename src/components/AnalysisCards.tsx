@@ -115,7 +115,7 @@ export default function AnalysisCards({ analysis, snapshots, recommendations, me
         <div className="bg-[var(--color-surface-1)] border border-[var(--color-border)] rounded-xl overflow-hidden">
           <div className="flex items-center gap-2 px-5 py-3 border-b border-[var(--color-border)]">
             <Brain className="w-4 h-4 text-[var(--color-accent)]" />
-            <h4 className="text-sm font-bold">AI Stock Assist — Per-Stock Verdict (independent of Wall Street)</h4>
+            <h4 className="text-sm font-bold">AI Stock Assist — Per-Stock Verdict (each company on its own)</h4>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-4">
             {independentVerdicts.map(({ ticker, name, rec }) => {

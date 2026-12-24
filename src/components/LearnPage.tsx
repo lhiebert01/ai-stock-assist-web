@@ -4,6 +4,7 @@ import {
   BookOpen, ExternalLink, Shield, TrendingUp, CheckCircle2, Sparkles, Newspaper, Mail,
 } from 'lucide-react';
 import type { UserProfile } from '../types/user';
+import { METRICS } from '../lib/metricsDictionary';
 
 // In-place Substack email capture — pre-fills the address on Substack's subscribe page
 // so the reader lands one click from confirmation instead of bouncing to a cold homepage.
@@ -186,7 +187,7 @@ export default function LearnPage({ userProfile, onNavigateMetrics }: LearnPageP
               Powered by <span className="text-[var(--color-accent)]">frontier AI</span>
             </h2>
             <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed">
-              Frontier-level intelligence aimed at the unglamorous part of investing: the research. Every stock runs through two time-tested frameworks side by side — <span className="font-semibold text-[var(--color-text-primary)]">Graham Classic</span> and <span className="font-semibold text-[var(--color-text-primary)]">Growth &amp; Quality</span> — cross-checking valuation, cash-flow quality, and earnings integrity, then reconciled against the Wall Street view so you see both maps at once. Work that takes a careful investor dozens of hours — and hundreds across a full portfolio — now takes seconds, checked and correlated to sharpen decisions for value- <em>and</em> growth-minded investors. Through our series, <span className="font-semibold text-[var(--color-text-primary)]">Investing in the Intelligence Era</span>, we keep teaching the <em>why</em> behind every number — so novice and veteran investors alike grow <span className="font-semibold text-[var(--color-text-primary)]">wealthier and wiser</span>.
+              Frontier-level intelligence aimed at the unglamorous part of investing: the research. Every stock runs through two time-tested frameworks side by side — <span className="font-semibold text-[var(--color-text-primary)]">Graham Classic</span> and <span className="font-semibold text-[var(--color-text-primary)]">Growth &amp; Quality</span> — cross-checking valuation, cash-flow quality, and earnings integrity, with every figure taken from the company's own SEC filings and weighed at the share price you enter. Work that takes a careful investor dozens of hours — and hundreds across a full portfolio — now takes seconds, checked and correlated to sharpen decisions for value- <em>and</em> growth-minded investors. Through our series, <span className="font-semibold text-[var(--color-text-primary)]">Investing in the Intelligence Era</span>, we keep teaching the <em>why</em> behind every number — so novice and veteran investors alike grow <span className="font-semibold text-[var(--color-text-primary)]">wealthier and wiser</span>.
             </p>
           </div>
         </div>
@@ -218,7 +219,7 @@ export default function LearnPage({ userProfile, onNavigateMetrics }: LearnPageP
                     </span>
                   </div>
                   <p className="text-sm text-[var(--color-text-secondary)]">
-                    25+ metrics explained with formulas, benchmarks, red flags, and investment strategies
+                    {METRICS.length} metrics explained with formulas, benchmarks, red flags, and investment strategies
                   </p>
                 </div>
               </div>

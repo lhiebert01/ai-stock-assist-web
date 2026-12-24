@@ -25,9 +25,16 @@
  *  - Dividend yield red tier: ">8% — possible yield trap" (0% is a style,
  *    not a flag)
  *  - Payout Ratio ADDED to the sidebar (the "is the dividend safe" check)
+ *
+ * ── v1.3 (Dec 24 2026, WO-ASA-EDGAR-001) ────────────────────────────
+ * Definitions are unchanged. Every figure now comes from SEC filings and the
+ * price the user enters; `source` records the filed line each metric is built
+ * from, with its fallbacks. The exact labels, in order, are CONCEPTS in
+ * ai-stock-render/api/lib/fundamentals.py. The 52-week range and the timing
+ * entries are gone (they needed price history); Graham Number is added.
  */
 
-export const DEFINITIONS_VERSION = 'v1.2';
+export const DEFINITIONS_VERSION = 'v1.3';
 
 export type TierColor = 'green' | 'yellow' | 'red';
 export interface MetricTier {
@@ -46,9 +53,11 @@ export interface MetricDef {
   interpretation: string;
   tiers: MetricTier[];
   proTip?: string;
+  /** The filed lines it is built from, first choice first, then fallbacks. */
+  source: string;
   /** Which framework check consumes it (display copy). */
   framework?: string;
-  section: 'valuation' | 'cashflow' | 'profitability' | 'balance' | 'timing';
+  section: 'valuation' | 'cashflow' | 'profitability' | 'balance';
 }
 
 export const METRICS: MetricDef[] = [
@@ -58,6 +67,7 @@ export const METRICS: MetricDef[] = [
     formula: 'Stock Price / Earnings Per Share', section: 'valuation',
     oneLiner: 'How much you pay per dollar of earnings. Lower = cheaper.',
     interpretation: 'How much you pay per dollar of earnings. Lower = cheaper. S&P 500 average is ~20-22. Tech/growth companies normally trade at 25-40+.',
+    source: 'Your price ÷ filed diluted earnings per share over the last four quarters. Fallback, when the filing gives no usable per-share figure: market cap ÷ net income. Not available when there is no profit.',
     tiers: [
       { color: 'green', text: '< 15 Excellent' },
       { color: 'yellow', text: '15–25 Fair' },
@@ -71,6 +81,7 @@ export const METRICS: MetricDef[] = [
     formula: "Market Cap / Shareholders' Equity", section: 'valuation',
     oneLiner: 'Price vs. net asset value. Under 1.5 = potential bargain.',
     interpretation: "Compares stock price to the company's actual net asset value. Below 1.0 means you're buying assets for less than they're worth on paper. Warren Buffett looks for P/B < 1.5.",
+    source: "Market cap ÷ equity belonging to common shareholders (shareholders' equity less preferred stock). Not available when preferred stock exists but its value is not filed.",
     tiers: [
       { color: 'green', text: '< 1.5 Bargain' },
       { color: 'yellow', text: '1.5–5.0 Fair' },
@@ -84,6 +95,7 @@ export const METRICS: MetricDef[] = [
     formula: 'Market Cap / Free Cash Flow', section: 'valuation',
     oneLiner: 'How much you pay per dollar of real cash. Lower = better.',
     interpretation: "How much you pay per dollar of real cash. More reliable than P/E because cash can't be manipulated like accounting earnings. Warren Buffett's preferred metric. Our framework's own line is stricter than the general guidance: under 20x counts as 'cheap' for scoring. See How Verdicts Are Scored.",
+    source: 'Market cap ÷ free cash flow over the last four quarters. Not meaningful when cash flow is negative.',
     tiers: [
       { color: 'green', text: '< 15 Excellent' },
       { color: 'yellow', text: '15–25 Good' },
@@ -94,9 +106,10 @@ export const METRICS: MetricDef[] = [
   },
   {
     id: 'mcap', name: 'Market Capitalization', shortName: 'Market Cap',
-    formula: 'Current Price x Shares Outstanding', section: 'valuation',
+    formula: 'Share Price x Shares Outstanding', section: 'valuation',
     oneLiner: 'Total value of all shares. Mega (>$200B), Large, Mid, Small, Micro.',
     interpretation: 'Total value of all shares. Mega/Large = more stable. Small/Micro = more growth potential but riskier. Large Cap: $10B-$200B. Small Cap: $300M-$2B.',
+    source: "Your price × the share count on the cover of the latest filing. Fallbacks: for companies with unequal share classes, net income ÷ that class's earnings per share; if the cover count contradicts the statements, the diluted share count.",
     tiers: [
       { color: 'green', text: 'Mega >$200B' },
       { color: 'yellow', text: 'Mid $2B–$10B' },
@@ -105,22 +118,23 @@ export const METRICS: MetricDef[] = [
     framework: 'Graham ✓ (size ≥ $2B check)',
   },
   {
-    id: 'range52w', name: '52-Week High / Low', shortName: '52-Week Range', section: 'valuation',
-    oneLiner: 'Highest and lowest price in the past year. Shows volatility.',
-    interpretation: 'Highest and lowest price in the past year. Shows volatility and where the stock sits in its range. Calculate: (Current - Low) / (High - Low) x 100 to get range position.',
+    id: 'grahamnumber', name: 'Graham Number',
+    formula: '√(22.5 × Earnings Per Share × Book Value Per Share)', section: 'valuation',
+    oneLiner: "Benjamin Graham's ceiling for a conservative buyer. Below it = margin of safety.",
+    interpretation: "The highest price at which a stock still passes Graham's combined limit of P/E × P/B = 22.5. It moves only when the company files new results, not when the market does. Most modern companies that own few physical assets trade far above it, so read it as a strict floor test. It is not a price target or a forecast.",
+    source: 'Filed diluted earnings per share and common equity per share. Not available without positive earnings and equity.',
     tiers: [
-      { color: 'green', text: 'Near low = potential value' },
-      { color: 'yellow', text: 'Mid-range' },
-      { color: 'red', text: 'Near high = expensive?' },
+      { color: 'green', text: 'Price below = margin of safety' },
+      { color: 'red', text: 'Price above = no margin' },
     ],
-    proTip: 'New 52-week lows may indicate real problems, not just a bargain. Always investigate why.',
-    framework: 'context-only',
+    framework: 'Graham ✓ (P/E × P/B < 22.5 check)',
   },
   {
     id: 'divyield', name: 'Dividend Yield',
     formula: 'Annual Dividend / Current Price x 100', section: 'valuation',
     oneLiner: 'Cash returned to shareholders yearly as a percentage of price.',
     interpretation: 'Cash returned to shareholders yearly as a percentage of price. Utilities/REITs typically pay 3-6%. Tech companies often pay 0-2%, preferring stock buybacks.',
+    source: 'Dividends declared per share over the last four quarters ÷ your price. Fallback: common dividends paid ÷ market cap. Zero when the filings show no dividend.',
     tiers: [
       { color: 'green', text: '> 2% Good income' },
       { color: 'yellow', text: '1–2% Modest' },
@@ -134,6 +148,7 @@ export const METRICS: MetricDef[] = [
     formula: 'Annual Dividends / Net Income x 100', section: 'valuation',
     oneLiner: "The 'is this dividend safe?' check. Below 60% = room to keep paying.",
     interpretation: "What share of profit a company pays out as dividends. Below 60% = plenty of room to keep paying and grow. Above 100% = paying out more than they earn (borrowing the difference) — a dividend cut is usually coming. The single best 'is this dividend safe?' check.",
+    source: 'Dividends declared per share ÷ diluted earnings per share, both for the last four quarters. Fallback: common dividends paid ÷ net income. Not available when there is no profit.',
     tiers: [
       { color: 'green', text: '< 60% Sustainable' },
       { color: 'yellow', text: '60–100% Watch carefully' },
@@ -148,6 +163,7 @@ export const METRICS: MetricDef[] = [
     formula: 'Operating Cash Flow - Capital Expenditures', section: 'cashflow',
     oneLiner: 'Cash left after running the business. The truest measure of profitability.',
     interpretation: 'The cash left after running the business. The truest measure of profitability. This is the cash available to pay dividends, buy back stock, pay down debt, or fund growth without borrowing.',
+    source: 'Operating cash flow less capital expenditures, from the cash flow statement. Not available when any part is missing.',
     tiers: [
       { color: 'green', text: 'Positive & growing' },
       { color: 'red', text: 'Negative or declining' },
@@ -160,6 +176,7 @@ export const METRICS: MetricDef[] = [
     formula: '(Free Cash Flow / Market Cap) x 100', section: 'cashflow',
     oneLiner: 'Cash return on the stock price. Higher = more cash per dollar invested.',
     interpretation: "Cash return on the stock price. A 6% FCF Yield means you're getting 6% of your investment back in cash each year. Compare to the current 10-year Treasury yield — if FCF Yield > 5%, the stock may be undervalued.",
+    source: 'Free cash flow over the last four quarters ÷ market cap. Not available when any part is missing.',
     tiers: [
       { color: 'green', text: '> 5% Very good' },
       { color: 'yellow', text: '3–5% Good' },
@@ -172,6 +189,7 @@ export const METRICS: MetricDef[] = [
     id: 'ocf', name: 'Operating Cash Flow (OCF)', section: 'cashflow',
     oneLiner: 'Cash generated from core business operations, before capital spending.',
     interpretation: 'Cash generated from core business operations, before capital spending. Should be positive and ideally larger than Net Income (this is the quality check). Consistent growth = healthy business model.',
+    source: 'Net cash from operating activities, from the cash flow statement, over the last four quarters. Banks can swing widely as deposits and loans move.',
     tiers: [
       { color: 'green', text: 'Positive & growing' },
       { color: 'red', text: 'Negative' },
@@ -183,6 +201,7 @@ export const METRICS: MetricDef[] = [
     formula: 'Operating Cash Flow / Net Income', section: 'cashflow',
     oneLiner: 'Earnings quality check. Below 1.0 = profits not arriving as cash.',
     interpretation: "THE critical red flag check. Cash cannot be faked, but earnings can be manipulated. Below 1.0 means the company is reporting profits it's NOT collecting in cash. Enron and WorldCom both had OCF/NI < 1.0 before their collapse.",
+    source: 'Operating cash flow ÷ net income, both for the last four quarters. Not available when there is no profit.',
     tiers: [
       { color: 'green', text: '> 1.0 Quality earnings' },
       { color: 'yellow', text: '0.8–1.0 Caution' },
@@ -197,6 +216,7 @@ export const METRICS: MetricDef[] = [
     formula: "Net Income / Shareholders' Equity", section: 'profitability',
     oneLiner: 'How efficiently the company turns shareholder money into profit.',
     interpretation: 'How efficiently the company uses shareholder money to generate profit. Above 20% is best-in-class. Tech companies typically 15-30%, banks 10-15%, utilities 8-12%.',
+    source: "Net income for the last four quarters ÷ average shareholders' equity at the start and end of that year. Not available when either is missing or negative.",
     tiers: [
       { color: 'green', text: '> 15% Good' },
       { color: 'yellow', text: '10–15% Average' },
@@ -210,6 +230,7 @@ export const METRICS: MetricDef[] = [
     formula: '(Net Income / Revenue) x 100', section: 'profitability',
     oneLiner: 'How much of each revenue dollar becomes profit. Higher = pricing power.',
     interpretation: 'How much of each revenue dollar becomes profit. Higher margins = pricing power and operational efficiency. Software/Tech: 15-30% typical. Retail: 2-5%. Above 20% is excellent.',
+    source: 'Net income ÷ total revenue, both for the last four quarters.',
     tiers: [
       { color: 'green', text: '> 10% Pricing power' },
       { color: 'yellow', text: '5–10% Fair' },
@@ -222,6 +243,7 @@ export const METRICS: MetricDef[] = [
     id: 'health', name: 'Balance Sheet Health Score (0-100)', shortName: 'Health Score', section: 'balance',
     oneLiner: 'Composite of Debt/Equity, Current Ratio, and Quick Ratio.',
     interpretation: 'Our composite score based on Debt/Equity (35 pts), Current Ratio (35 pts), and Quick Ratio (30 pts). Quick way to assess financial stability and bankruptcy risk.',
+    source: "Built from the three ratios in this section. Not available when the company's debt cannot be totalled.",
     tiers: [
       { color: 'green', text: '80-100 (A) Excellent' },
       { color: 'yellow', text: '50-69 (C+/B) Fair' },
@@ -234,6 +256,7 @@ export const METRICS: MetricDef[] = [
     formula: 'Total Debt / Total Equity', section: 'balance',
     oneLiner: 'How leveraged the company is. Lower = safer.',
     interpretation: 'How leveraged the company is. Lower = safer. Software/Tech: 0.0-0.5 typical. Utilities/REITs: 1.0-2.0 typical (capital intensive). Rising debt + falling revenue = danger.',
+    source: 'All borrowings plus lease obligations ÷ total equity, at the latest balance sheet date. Not available for banks, or when part of the debt is not filed for that date.',
     tiers: [
       { color: 'green', text: '< 0.5x Low debt' },
       { color: 'yellow', text: '0.5–1.0x Moderate' },
@@ -247,6 +270,7 @@ export const METRICS: MetricDef[] = [
     formula: 'Current Assets / Current Liabilities', section: 'balance',
     oneLiner: 'Can the company pay its bills this year? Above 2 = comfortable.',
     interpretation: 'Can the company pay its short-term bills? Above 2 means they have $2 in assets for every $1 of short-term debt. Below 1.0 for extended periods = liquidity crisis risk.',
+    source: 'Total current assets ÷ total current liabilities at the latest balance sheet date. Not available for banks, insurers and property trusts, which do not file these totals.',
     tiers: [
       { color: 'green', text: '> 2.0 Strong' },
       { color: 'yellow', text: '1.5–2.0 Good' },
@@ -259,85 +283,13 @@ export const METRICS: MetricDef[] = [
     formula: '(Current Assets - Inventory) / Current Liabilities', section: 'balance',
     oneLiner: 'Like current ratio but excludes inventory. Stricter liquidity test.',
     interpretation: 'Like Current Ratio but stricter — excludes inventory (which might not sell quickly). More conservative measure of liquidity. If both ratios are healthy, the company is in great shape.',
+    source: 'Current assets less inventory ÷ current liabilities at the latest balance sheet date. Not available when inventory is normally filed but missing for that date.',
     tiers: [
       { color: 'green', text: '> 1.0 Good' },
       { color: 'yellow', text: '0.5–1.0 Fair' },
       { color: 'red', text: '< 0.5 Poor' },
     ],
     framework: 'feeds Health Score',
-  },
-
-  // ── Timing Signals (WO-ASA-TIMING-COPY Rev B) ─────────────────────
-  {
-    id: 'timing-overview', name: 'Timing Signals (BETA)', shortName: 'Timing', section: 'timing',
-    oneLiner: 'A separate "when" read shown beside the verdict — it may agree or disagree.',
-    interpretation: 'Timing describes named signals and their evidence — not advice, not a prediction. The verdict answers what and why; timing describes when. Signals still being tested carry a BETA badge while the validation study is in progress. Signals we cannot yet compute for a stock are hidden, and a footnote shows how many of five are being checked.',
-    tiers: [
-      { color: 'green', text: 'No warning signs' },
-      { color: 'yellow', text: 'Several warning signs on' },
-      { color: 'green', text: 'Entry conditions aligned' },
-    ],
-    framework: 'Timing · beta',
-  },
-  {
-    id: 'better-price-range', name: 'Better-price range', section: 'timing',
-    oneLiner: 'The price band the framework treats as a more constructive place to enter.',
-    interpretation: "A range around the stock's recent typical price. When today's price sits above the top of the range, the stock is extended and a lower entry may become available if it returns to the range. Shown in dollars with a marker for the current price.",
-    tiers: [
-      { color: 'green', text: 'In or below the range' },
-      { color: 'yellow', text: 'Above the range (extended)' },
-    ],
-    framework: 'Timing',
-  },
-  {
-    id: 'tracking-anchor', name: 'Tracking starting point', section: 'timing',
-    oneLiner: "One click marks today's price as your starting point — no typing.",
-    interpretation: 'From your start, we show how the stock trades versus the average price paid since then, weighted by trading volume. This is a volume-weighted average of prices since your start — not a 50-day average, and not a statement of over- or under-valuation. Reset anytime: Stop, then Begin again.',
-    tiers: [
-      { color: 'green', text: 'Holding above your starting point' },
-      { color: 'yellow', text: 'Below your starting point' },
-    ],
-    framework: 'Timing',
-  },
-  {
-    id: 'timing-bargain', name: 'Still a bargain / No longer a bargain', section: 'timing',
-    oneLiner: 'Whether price has caught up to what the framework estimates the business is worth.',
-    interpretation: "Green when a margin of safety remains; amber when price is at or above the framework's estimate of fair value (shown as a percentage of that estimate, with the dollar figure). HOW FAIR VALUE IS CALCULATED: it is the price at which the stock's free-cash-flow yield would reach the framework's 5% full-value bar — equivalently, a P/FCF of 20x. Because free cash flow is fixed and yield moves inversely with price, fair value = current price × (current FCF yield ÷ 5%). Example: a stock at $112 with a 2.67% FCF yield has a fair value of about $112 × (2.67 ÷ 5) ≈ $60, so it trades at ~187% of fair value. This is derived only from the free cash flow shown on the same card — no discounted-cash-flow model and no analyst price target — so a reader with a calculator can reproduce it.",
-    tiers: [
-      { color: 'green', text: 'Still a bargain' },
-      { color: 'yellow', text: 'No longer a bargain' },
-    ],
-    framework: 'Timing · exit signal',
-  },
-  {
-    id: 'timing-trend', name: 'Long-term trend', section: 'timing',
-    oneLiner: 'Whether the stock is above its long-term average and keeping pace with the market.',
-    interpretation: 'Green when the trend is healthy; amber on a downtrend — below its long-term average and losing ground against the market.',
-    tiers: [
-      { color: 'green', text: 'Long-term trend healthy' },
-      { color: 'yellow', text: 'Downtrend' },
-    ],
-    framework: 'Timing',
-  },
-  {
-    id: 'timing-rated', name: 'Rated attractive', section: 'timing',
-    oneLiner: 'Whether the framework’s own verdict is its most favorable rating.',
-    interpretation: "\"Attractive\" means the framework's overall score — the 0–6 (or 0–8) Growth & Quality / Graham score shown in the verdict above — clears the threshold it uses for its top rating. It is the SAME verdict shown on the card, surfaced here as one of the entry green lights: green when the score reaches that bar, neutral when it falls short. This is a valuation-and-quality judgment, not a timing one — a stock can be rated attractive yet still be extended on price (and vice-versa).",
-    tiers: [
-      { color: 'green', text: 'Rated attractive' },
-      { color: 'yellow', text: 'Not currently attractive' },
-    ],
-    framework: 'Timing · entry signal',
-  },
-  {
-    id: 'timing-overstretched', name: 'Price not overstretched', section: 'timing',
-    oneLiner: 'Whether price is near its typical recent level rather than stretched above it.',
-    interpretation: 'A green light when price is near its typical recent level (roughly within five percent of its 50-day average); amber when stretched above its usual level.',
-    tiers: [
-      { color: 'green', text: 'Not overstretched' },
-      { color: 'yellow', text: 'Stretched above usual' },
-    ],
-    framework: 'Timing · entry signal',
   },
 ];
 
@@ -346,7 +298,6 @@ export const SECTIONS: { id: MetricDef['section']; title: string; emoji: string;
   { id: 'cashflow', title: 'Cash Flow Metrics', emoji: '2️⃣', chip: 'FCF yield ≥ 5% and OCF/NI ≥ 1.0 — two of the six points live here. Cash is the heart of this framework.' },
   { id: 'profitability', title: 'Profitability & Efficiency', emoji: '3️⃣', chip: 'ROE > 15% and profit margin > 10%. High ROE next to high debt gets flagged, not celebrated.' },
   { id: 'balance', title: 'Balance Sheet Health', emoji: '4️⃣', chip: 'Health score ≥ 70 of 100. This is the check most otherwise-strong stocks fail.' },
-  { id: 'timing', title: 'Timing Signals', emoji: '⏱️', chip: 'A separate "when" read beside the verdict (BETA). State-dependent titles; jargon lives in tooltips; signals not yet computable are hidden.' },
 ];
 
 /** "Two Lenses" header (sidebar + tooltip surfaces). */

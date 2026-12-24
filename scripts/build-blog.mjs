@@ -317,7 +317,6 @@ ${subscribeBlock()}
       <ul>
         <li><a href="/">Home</a></li>
         <li><a href="/">Analyze Stocks</a></li>
-        <li><a href="/">Stock Discovery</a></li>
         <li><a href="/#pricing">Pricing</a></li>
       </ul>
     </div>

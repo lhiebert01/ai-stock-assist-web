@@ -16,7 +16,7 @@ export default function PrivacyPolicy({ onBack }: PrivacyPolicyProps) {
       </button>
 
       <h1 className="text-3xl font-bold mb-2">Privacy Policy</h1>
-      <p className="text-sm text-[var(--color-text-muted)] mb-10">Last updated: March 2026</p>
+      <p className="text-sm text-[var(--color-text-muted)] mb-10">Last updated: December 2026</p>
 
       <div className="space-y-8 text-sm text-[var(--color-text-secondary)] leading-relaxed">
         <section>
@@ -36,7 +36,7 @@ export default function PrivacyPolicy({ onBack }: PrivacyPolicyProps) {
           <p className="mb-2">We collect the following information:</p>
           <ul className="list-disc list-inside space-y-1.5 ml-2">
             <li><strong>Account Information:</strong> Email address and display name when you create an account via Supabase Auth (including Google sign-in).</li>
-            <li><strong>Usage Data:</strong> Stock tickers analyzed, methodology preferences, and analysis history to provide and improve the Service.</li>
+            <li><strong>Usage Data:</strong> Stock tickers analyzed, the share prices you enter, methodology preferences, and analysis history to provide and improve the Service.</li>
             <li><strong>Payment Information:</strong> Payment processing is handled entirely by Stripe. We never store your credit card numbers, CVV, or full payment details on our servers.</li>
           </ul>
         </section>
@@ -77,7 +77,8 @@ export default function PrivacyPolicy({ onBack }: PrivacyPolicyProps) {
           <p className="mb-2">We use the following third-party services:</p>
           <ul className="list-disc list-inside space-y-1.5 ml-2">
             <li><strong>AI model providers:</strong> Generate stock analysis and recommendations, with backup providers for reliability. Ticker symbols and financial data are sent for analysis.</li>
-            <li><strong>Yahoo Finance:</strong> Source of real-time stock market data and financial metrics.</li>
+            <li><strong>U.S. Securities and Exchange Commission:</strong> Public source of company filings and financial statement data. We request the company's public filings and send nothing about you.</li>
+            <li><strong>Federal Reserve:</strong> Public source of exchange rates for companies that report in another currency. We send nothing about you.</li>
             <li><strong>Supabase:</strong> Authentication and database hosting.</li>
             <li><strong>Stripe:</strong> Payment processing.</li>
             <li><strong>Render:</strong> Application hosting.</li>

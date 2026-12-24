@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { analysesLeft, type AppUser, type UserProfile } from '../types/user';
 
-type View = 'landing' | 'analyzer' | 'discovery' | 'watchlist' | 'history' | 'pricing' | 'admin' | 'auth' | 'learn' | 'metrics' | 'privacy' | 'terms' | 'reset-password';
+type View = 'landing' | 'analyzer' | 'watchlist' | 'history' | 'pricing' | 'admin' | 'auth' | 'learn' | 'metrics' | 'privacy' | 'terms' | 'reset-password';
 
 interface NavbarProps {
   user: AppUser | null;
@@ -32,7 +32,6 @@ export default function Navbar({ user, userProfile, view, onNavigate, onLogout }
 
   const navItems: { label: string; view: View; icon: React.ReactNode }[] = [
     { label: 'Analyze', view: 'analyzer', icon: <BarChart3 className="w-4 h-4" /> },
-    { label: 'Discover', view: 'discovery', icon: <Sparkles className="w-4 h-4" /> },
     { label: 'Watchlist', view: 'watchlist', icon: <Bookmark className="w-4 h-4" /> },
     { label: 'Learn', view: 'learn', icon: <BookOpen className="w-4 h-4" /> },
     { label: 'History', view: 'history', icon: <History className="w-4 h-4" /> },

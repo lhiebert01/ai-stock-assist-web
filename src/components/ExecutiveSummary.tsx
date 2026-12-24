@@ -1,7 +1,7 @@
 import { motion } from 'motion/react';
-import { Award, TrendingUp, DollarSign, Banknote, Calendar, Sparkles, BookOpen } from 'lucide-react';
+import { Award, DollarSign, Banknote, Calendar, Sparkles, BookOpen } from 'lucide-react';
 import type { StockSnapshot, AIRecommendation, Methodology } from '../types/stock';
-import { formatPrice, pctFmt, ratingColor, frameworkLabel, formatDate } from '../lib/formatters';
+import { formatPrice, ratingColor, frameworkLabel, formatDate } from '../lib/formatters';
 
 interface ExecutiveSummaryProps {
   snapshots: StockSnapshot[];
@@ -27,11 +27,6 @@ export default function ExecutiveSummary({ snapshots, recommendations, methodolo
   // failed validation or is incomplete, so ranking them is meaningless
   // (WO-ASA-001.3).
   const rated = !compare ? [] : snapshots.filter((s) => recommendations[s.ticker]?.rating !== 'NOT_RATED');
-
-  // Best performer (highest YTD%)
-  const bestPerformer = [...rated]
-    .filter((s) => s.changes.ytd_pct != null)
-    .sort((a, b) => (b.changes.ytd_pct ?? -Infinity) - (a.changes.ytd_pct ?? -Infinity))[0];
 
   // Best value (lowest positive P/E)
   const bestValue = [...rated]
@@ -108,20 +103,8 @@ export default function ExecutiveSummary({ snapshots, recommendations, methodolo
         {/* Key Highlights. At N=2, "Best" over a two-horse race is technically
             true and rhetorically misleading — label as a two-way comparison
             (WO-ASA-002.19 #6). Never shown at N=1. */}
-        {snapshots.length >= 2 && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {bestPerformer && (
-              <div className="flex items-center gap-3 px-4 py-3 bg-[var(--color-surface-1)] rounded-xl border border-[var(--color-border)]/50">
-                <TrendingUp className="w-5 h-5 text-emerald-400 shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-xs text-[var(--color-text-muted)]">{snapshots.length === 2 ? 'Stronger YTD (of the two)' : 'Best Performer (YTD)'}</div>
-                  <div className="font-bold text-sm truncate">
-                    {bestPerformer.ticker}{' '}
-                    <span className="text-emerald-400 font-mono">{pctFmt(bestPerformer.changes.ytd_pct)}</span>
-                  </div>
-                </div>
-              </div>
-            )}
+        {snapshots.length >= 2 && (bestValue || bestCashFlow) && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {bestValue && (
               <div className="flex items-center gap-3 px-4 py-3 bg-[var(--color-surface-1)] rounded-xl border border-[var(--color-border)]/50">
                 <DollarSign className="w-5 h-5 text-yellow-400 shrink-0" />
