@@ -63,7 +63,7 @@ export default function StockCard({ snapshot, recommendation, methodology, watch
     <div className={`bg-[var(--color-surface-2)] border border-[var(--color-border)] rounded-2xl overflow-hidden border-l-4 ${ratingAccentBorder(recommendation?.rating)}`}>
       {/* Header */}
       <div
-        className="flex items-center justify-between px-6 py-5 cursor-pointer hover:bg-white/[0.02] transition-colors"
+        className="flex items-center justify-between gap-3 px-6 py-5 cursor-pointer hover:bg-white/[0.02] transition-colors"
         onClick={() => setExpanded(!expanded)}
       >
         <div className="flex items-center gap-4 min-w-0">
@@ -89,21 +89,20 @@ export default function StockCard({ snapshot, recommendation, methodology, watch
 
         <div className="flex items-center gap-4">
           {/* Prominent labeled save button — results are lost on navigation, so
-              this is the one action that persists a ticker. Amber = save,
-              green = saved. */}
+              this is the one action that persists a ticker. Outline bookmark =
+              save, filled = saved. Accent blue, never the rating colors. */}
           {onWatchToggle && (
             <button
               onClick={(e) => { e.stopPropagation(); onWatchToggle(); }}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border transition-all shrink-0 ${
-                watched
-                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40 hover:bg-emerald-500/25'
-                  : 'bg-amber-500/15 text-amber-400 border-amber-500/40 hover:bg-amber-500/25'
+              aria-pressed={!!watched}
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-xs font-bold whitespace-nowrap border transition-all shrink-0 text-[var(--color-text-primary)] border-[var(--color-accent)]/50 hover:bg-[var(--color-accent)]/20 ${
+                watched ? 'bg-[var(--color-accent)]/15' : 'bg-transparent'
               }`}
               title={watched ? `${s.ticker} is on your watchlist — click to remove` : `Save ${s.ticker} to your watchlist`}
             >
-              <Bookmark className={`w-4 h-4 ${watched ? 'fill-current' : ''}`} />
-              <span className="hidden md:inline">{watched ? 'On Watchlist ✓' : 'Save to Watchlist'}</span>
-              <span className="md:hidden">{watched ? 'Saved ✓' : 'Save'}</span>
+              <Bookmark className={`w-4 h-4 shrink-0 text-[var(--color-accent)] ${watched ? 'fill-current' : ''}`} />
+              <span className="hidden md:inline">{watched ? 'On Watchlist' : 'Save to Watchlist'}</span>
+              <span className="md:hidden">{watched ? 'Saved' : 'Save'}</span>
             </button>
           )}
           <div className="text-right hidden sm:block">
