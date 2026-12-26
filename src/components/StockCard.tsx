@@ -8,6 +8,8 @@ import {
 import type { StockSnapshot, AIRecommendation, GrowthBasis, Methodology } from '../types/stock';
 import { FAILED_FCF, formatPrice, humanMoney, isFiniteNum, formatDebtEquity, formatDate, formatGrowthPct, oldStatements, sharePct, SMALL_BASE_GROWTH_NOTE } from '../lib/formatters';
 import { CREDIT_LINE, ESTIMATE_LABEL, ESTIMATE_NOTE, priceAgainstEstimate } from '../lib/price';
+import { longDate } from '../lib/priceFeed';
+import PriceHistory from './PriceHistory';
 import RecommendationCard from './RecommendationCard';
 
 interface StockCardProps {
@@ -127,8 +129,8 @@ export default function StockCard({ snapshot, recommendation, methodology, watch
             </button>
           )}
           <div className="text-right hidden sm:block">
-            <div className="text-xl font-bold font-mono">{formatPrice(s.price)}</div>
-            <div className="text-xs text-[var(--color-text-secondary)]">share price</div>
+            {!s.price_hidden && <><div className="text-xl font-bold font-mono">{formatPrice(s.price)}</div>
+            <div className="text-xs text-[var(--color-text-secondary)]">{s.price_close_on ? 'closing price' : 'share price'}</div></>}
           </div>
           {expanded ? <ChevronUp className="w-5 h-5 text-[var(--color-text-muted)]" /> : <ChevronDown className="w-5 h-5 text-[var(--color-text-muted)]" />}
         </div>
@@ -160,14 +162,16 @@ export default function StockCard({ snapshot, recommendation, methodology, watch
               )}
 
               {/* The price every ratio below is built on, and where it came from */}
-              <p className="text-sm">
+              {!s.price_hidden && <p className="text-sm">
                 <span className="text-[var(--color-text-secondary)]">
-                  {entered
+                  {s.price_close_on
+                    ? <>Closing price on {longDate(s.price_close_on)}: </>
+                    : entered
                     ? <>Share price entered by you on {formatDate(entered)}: </>
                     : <>Share price when this report was saved, {formatDate(s.data_vintage?.prices_as_of ?? s.as_of)}: </>}
                 </span>
                 <span className="font-bold font-mono">{formatPrice(s.price)}</span>
-              </p>
+              </p>}
 
               {/* AI Summary */}
               <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed bg-[var(--color-surface-1)] rounded-xl p-4 border border-[var(--color-border)]/50">
@@ -198,16 +202,18 @@ export default function StockCard({ snapshot, recommendation, methodology, watch
                 <div className="px-4 py-3 bg-[var(--color-surface-1)] rounded-xl border border-[var(--color-border)]/50">
                   <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                     <span className="text-sm text-[var(--color-text-secondary)]">{ESTIMATE_LABEL}</span>
-                    {s.graham_number != null && s.price ? (
+                    {s.graham_number != null && (s.price || s.price_hidden) ? (
                       <>
                         <span className="font-bold font-mono">{formatPrice(s.graham_number)}</span>
-                        <span className="text-sm font-medium">{priceAgainstEstimate(s.price, s.graham_number)}</span>
+                        {s.price && <span className="text-sm font-medium">{priceAgainstEstimate(s.price, s.graham_number, !!s.price_close_on)}</span>}
                       </>
                     ) : <span className="text-xs text-[var(--color-text-secondary)]">{MISSING}. It needs positive earnings and net assets that can be read from the filings.</span>}
                   </div>
                   {s.graham_number != null && <p className="mt-1 text-xs text-[var(--color-text-secondary)]">{ESTIMATE_NOTE}</p>}
                 </div>
               )}
+
+              <PriceHistory snapshot={s} />
 
               {/* Metrics Panels */}
               <div className={`grid grid-cols-1 gap-4 ${hasGrowth ? 'md:grid-cols-4' : 'md:grid-cols-3'}`}>

@@ -81,6 +81,15 @@ async function handleGet(
     return res.json({ users: data || [] });
   }
 
+  // Requests sent to the closing-price source this month (WO-ASA-MARKETSTACK-001)
+  if (action === 'price-usage') {
+    const month = new Date().toISOString().slice(0, 7);
+    const { data, error } = await supabaseAdmin
+      .from('price_feed_usage').select('used, plan_used, updated_at').eq('month', month).maybeSingle();
+    if (error) return res.status(500).json({ error: error.message });
+    return res.json({ month, ...((data as object | null) ?? { used: 0, plan_used: 0, updated_at: null }) });
+  }
+
   // Default: return current user_profiles
   const { data, error } = await supabaseAdmin
     .from('user_profiles')

@@ -11,6 +11,7 @@ import { validateSymbols, friendlyErrorMessage } from '../services/stockApi';
 import { followRun, forgetRun, pendingRun, rememberRun, runError, startRun, type PendingRun, type RunResult, type RunTicker, type RunView } from '../services/runs';
 import type { SymbolFinding } from '../types/stock';
 import { listWatchlist, addToWatchlist, removeFromWatchlist } from '../services/watchlistApi';
+import { shownReport, usePriceFeed } from '../lib/priceFeed';
 import PriceEntry from './PriceEntry';
 import RunProgress from './RunProgress';
 import StockCard from './StockCard';
@@ -76,7 +77,8 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
       if (ok) setWatched((prev) => { const n = new Set(prev); n.delete(ticker); return n; });
     } else {
       const snap = snapshots.find((s) => s.ticker === ticker);
-      const { ok } = await addToWatchlist(userId, ticker, snap?.price ?? null, recommendations[ticker] ? ratingWords(recommendations[ticker], snap) : null);
+      // A closing price is not copied anywhere outside the report.
+      const { ok } = await addToWatchlist(userId, ticker, snap?.price_close_on ? null : snap?.price ?? null, recommendations[ticker] ? ratingWords(recommendations[ticker], snap) : null);
       if (ok) setWatched((prev) => new Set(prev).add(ticker));
     }
   };
@@ -135,12 +137,12 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
   };
 
   /** Runs once the user has typed and confirmed every price. */
-  const runAnalysis = async (prices: Record<string, number>, dates: Record<string, string>) => {
+  const runAnalysis = async (prices: Record<string, number>, dates: Record<string, string>, closes: Record<string, string> = {}) => {
     const companies = toPrice;
     const tickers = companies.map((c) => c.symbol);
     const compare = canCompare(userProfile, tickers.length) && (!mustChoose || useEarlier);
     // Pressing start again after a lost connection repeats the same request, which is charged once.
-    const key = JSON.stringify([tickers, methodology, compare, prices]);
+    const key = JSON.stringify([tickers, methodology, compare, prices, closes]);
     if (lastRequest.current?.key !== key) lastRequest.current = { key, id: crypto.randomUUID() };
     const id = lastRequest.current.id;
 
@@ -158,7 +160,7 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
     // Remembered before it is sent: if the reply is lost, the page still finds the run.
     rememberRun(run);
     try {
-      await startRun(id, tickers, methodology, compare, prices, dates);
+      await startRun(id, tickers, methodology, compare, prices, dates, closes);
     } catch (err) {
       forgetRun();
       setProgress(null);
@@ -210,7 +212,7 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
     ]);
     // Finished companies no longer need their typed price; failed ones keep it.
     const done = new Set(r.snapshots.map((s) => s.ticker));
-    setTyped((prev) => Object.fromEntries(Object.entries(prev).filter(([t]) => !done.has(t))));
+    setTyped((prev) => Object.fromEntries(Object.entries(prev).filter(([t]) => !done.has(t.split('@')[0]))));
 
     const left = r.balance?.remaining;
     setNotices([
@@ -273,6 +275,8 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
     setFindings([]);
     if (deduped.length > 0) handleAnalyze(deduped);
   };
+
+  const view = shownReport(usePriceFeed(), { snapshots, recommendations, analysis: comparativeAnalysis, summary: plainSummary });
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
@@ -575,16 +579,17 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
             <span className="text-xs text-[var(--color-text-muted)]"> — {FRAMEWORK_EXPLAINERS[methodology]}</span>
           </p>
         )}
+        {view.note && <p role="status" className="text-center text-sm text-[var(--color-text-secondary)] mb-4">{view.note}</p>}
         {/* The Bottom Line — in Plain English (leads the results; self-hides when empty) */}
-        {!loading && <BottomLine summary={plainSummary} />}
+        {!loading && <BottomLine summary={view.summary} />}
 
         {/* Executive Summary */}
         {!loading && snapshots.length > 0 && (
           <ExecutiveSummary
-            snapshots={snapshots}
-            recommendations={recommendations}
+            snapshots={view.snapshots}
+            recommendations={view.recommendations}
             methodology={methodology}
-            comparativeAnalysis={comparativeAnalysis}
+            comparativeAnalysis={view.analysis}
             compare={compareOn}
           />
         )}
@@ -598,9 +603,9 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
         )}
         {snapshots.length >= 2 && !loading && compareOn && (
           <ComparisonTable
-            snapshots={snapshots}
-            comparativeAnalysis={comparativeAnalysis}
-            recommendations={recommendations}
+            snapshots={view.snapshots}
+            comparativeAnalysis={view.analysis}
+            recommendations={view.recommendations}
             methodology={methodology}
           />
         )}
@@ -608,7 +613,7 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
         {/* Stock Cards */}
         {!loading && snapshots.length > 0 && (
           <div className="space-y-8">
-            {snapshots.map((snap, i) => (
+            {view.snapshots.map((snap, i) => (
               <motion.div
                 key={snap.ticker}
                 initial={{ opacity: 0, y: 20 }}
@@ -617,7 +622,7 @@ export default function StockAnalyzer({ userId, userProfile, onCreditsUsed, onSe
               >
                 <StockCard
                   snapshot={snap}
-                  recommendation={recommendations[snap.ticker]}
+                  recommendation={view.recommendations[snap.ticker]}
                   methodology={methodology}
                   watched={watched?.has(snap.ticker)}
                   onWatchToggle={watched != null ? () => toggleWatch(snap.ticker) : undefined}

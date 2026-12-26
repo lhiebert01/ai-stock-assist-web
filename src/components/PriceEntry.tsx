@@ -3,6 +3,8 @@ import { ArrowLeft, Check, ClipboardPaste, Copy, Download, ExternalLink } from '
 import { PRICE_HELP, lookupUrl, parsePaste, parsePrice, pricePrompt } from '../lib/price';
 import { formatDate, formatPrice, humanMoney } from '../lib/formatters';
 import { lastPrices, type LastPrices } from '../services/runs';
+import { getCloses, type Closes } from '../services/stockApi';
+import { longDate, usePriceFeed } from '../lib/priceFeed';
 
 export interface PricedCompany {
   ticker: string;
@@ -19,9 +21,10 @@ interface PriceEntryProps {
   cost: string;
   startLabel: string;
   /** `dates`: for a remembered price used as it was, the day it was first typed. */
-  onStart: (prices: Record<string, number>, dates: Record<string, string>) => void;
+  onStart: (prices: Record<string, number>, dates: Record<string, string>, closes: Record<string, string>) => void;
   onCancel: () => void;
-  /** What is in the boxes. Kept by the page, so a failed run never empties them. */
+  /** What is in the boxes. Kept by the page, so a failed run never empties them.
+   *  "VZ@close" holds the day when VZ's box was filled with a closing price. */
   typed: Record<string, string>;
   onTyped: (t: Record<string, string>) => void;
 }
@@ -49,14 +52,30 @@ export default function PriceEntry({ companies, cost, startLabel, onStart, onCan
     return () => { live = false; };
   }, [all]);
 
-  const set = (t: string, v: string) => onTyped({ ...text, [t]: v });
-  const sameAsLast = (t: string) => last[t] != null && parsePrice(text[t] ?? '') === last[t].price;
+  // The last close, offered beside each box while the price feed is on.
+  const feed = usePriceFeed();
+  const on = feed?.enabled === true;
+  const [offers, setOffers] = useState<Closes | null>(null);
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    setOffers(null);
+    getCloses(all.split(' ')).then((r) => { if (live) setOffers(r); })
+      .catch(() => { if (live) setOffers({ closes: {}, notes: Object.fromEntries(all.split(' ').map((t) => [t, `We could not get a closing price for ${t} just now. Please type the price.`])) }); });
+    return () => { live = false; };
+  }, [all, on]);
+  const closeOf = (t: string) => { const c = offers?.closes[t]; return c ? { [t]: c.close.toFixed(Math.abs(c.close * 100 - Math.round(c.close * 100)) < 1e-6 ? 2 : 4), [`${t}@close`]: c.date } : {}; };
+  const chosen = (t: string) => (on && text[`${t}@close`]) || null;
+  const closable = tickers.filter((t) => offers?.closes[t] && !chosen(t));
+
+  const set = (t: string, v: string) => onTyped({ ...text, [t]: v, ...(text[`${t}@close`] ? { [`${t}@close`]: '' } : {}) });
+  const sameAsLast = (t: string) => !chosen(t) && last[t] != null && parsePrice(text[t] ?? '') === last[t].price;
   const offered = tickers.filter((t) => last[t] && !sameAsLast(t));
 
   const readPaste = (value: string) => {
     const got = parsePaste(value, tickers);
     const found = tickers.filter((t) => got[t]), missing = tickers.filter((t) => !got[t]);
-    if (found.length) onTyped({ ...text, ...got });
+    if (found.length) onTyped({ ...text, ...got, ...Object.fromEntries(found.filter((t) => text[`${t}@close`]).map((t) => [`${t}@close`, ''])) });
     setPasteResult(!value.trim() ? null : !found.length
       ? `No price found for ${tickers.join(', ')}. Each line needs a ticker and a price, such as ${tickers[0]} 51.34.`
       : `Prices read for ${found.join(', ')}.${missing.length ? ` None found for ${missing.join(', ')}.` : ''} You will check them on the next screen.`);
@@ -90,7 +109,7 @@ export default function PriceEntry({ companies, cost, startLabel, onStart, onCan
           <thead>
             <tr className="text-left text-xs text-[var(--color-text-secondary)] border-b border-[var(--color-border)]">
               <th className="py-2 pr-3 font-medium">Company</th>
-              <th className="py-2 pr-3 font-medium text-right">Your share price</th>
+              <th className="py-2 pr-3 font-medium text-right">{on ? 'Share price' : 'Your share price'}</th>
               <th className="py-2 font-medium text-right">Company value at that price</th>
             </tr>
           </thead>
@@ -100,6 +119,7 @@ export default function PriceEntry({ companies, cost, startLabel, onStart, onCan
                 <td className={cell}><span className="font-bold font-mono">{c.ticker}</span>{c.name && <span className="block text-xs text-[var(--color-text-secondary)]">{c.name}</span>}</td>
                 <td className={`${cell} text-right font-mono font-bold`}>
                   {formatPrice(prices[c.ticker])}
+                  {on && !sameAsLast(c.ticker) && <span className="block text-xs font-sans font-normal text-[var(--color-text-secondary)]">{chosen(c.ticker) ? `closing price on ${longDate(chosen(c.ticker)!)}` : 'typed by you'}</span>}
                   {sameAsLast(c.ticker) && <span className="block text-xs font-sans font-normal text-[var(--color-text-secondary)]">the price you used on {formatDate(last[c.ticker].date)}</span>}
                 </td>
                 <td className="py-3 align-top text-right font-mono">{c.units ? humanMoney(prices[c.ticker] * c.units) : 'Shown in the analysis'}</td>
@@ -107,8 +127,9 @@ export default function PriceEntry({ companies, cost, startLabel, onStart, onCan
             ))}
           </tbody>
         </table>
+        {tickers.some(chosen) && <p className="mb-4 text-xs text-[var(--color-text-secondary)]">{feed!.credit}</p>}
         <div className="flex flex-wrap items-center gap-3">
-          <button onClick={() => onStart(prices, Object.fromEntries(tickers.filter(sameAsLast).map((t) => [t, last[t].date])))} className="min-h-11 px-5 py-2.5 bg-[var(--color-accent)] text-[var(--color-surface-0)] rounded-lg text-sm font-bold hover:brightness-110 flex items-center gap-2">
+          <button onClick={() => onStart(prices, Object.fromEntries(tickers.filter(sameAsLast).map((t) => [t, last[t].date])), Object.fromEntries(tickers.filter(chosen).map((t) => [t, chosen(t)!])))} className="min-h-11 px-5 py-2.5 bg-[var(--color-accent)] text-[var(--color-surface-0)] rounded-lg text-sm font-bold hover:brightness-110 flex items-center gap-2">
             <Check className="w-4 h-4" /> {startLabel}
           </button>
           <button onClick={() => setPrices(null)} className="min-h-11 px-4 py-2 border border-[var(--color-border-light)] rounded-lg text-sm font-bold hover:bg-white/5 flex items-center gap-2">
@@ -123,7 +144,7 @@ export default function PriceEntry({ companies, cost, startLabel, onStart, onCan
   return (
     <form onSubmit={review} noValidate className={box} aria-labelledby={`${id}-h`}>
       <h2 id={`${id}-h`} ref={heading} tabIndex={-1} className="font-bold mb-3 outline-none">
-        {one ? `What is the current share price of ${companies[0].name || companies[0].ticker}?` : 'What is the current share price of each company?'}
+        {one ? `What is the ${on ? '' : 'current '}share price of ${companies[0].name || companies[0].ticker}?` : `What is the ${on ? '' : 'current '}share price of each company?`}
       </h2>
       <table className="w-full text-sm mb-3">
         <thead className="sr-only"><tr><th>Company</th><th>Share price in U.S. dollars</th></tr></thead>
@@ -156,6 +177,13 @@ export default function PriceEntry({ companies, cost, startLabel, onStart, onCan
                     />
                   </div>
                   {bad && <p id={`${id}-${c.ticker}-err`} className="mt-1 text-xs text-red-300">{typed.trim() ? 'Enter one number above zero, such as 123.45.' : 'A price is needed.'}</p>}
+                  {on && (chosen(c.ticker)
+                    ? <p className="mt-1 text-xs text-[var(--color-text-secondary)]">Closing price on {longDate(chosen(c.ticker)!)}</p>
+                    : offers?.closes[c.ticker]
+                      ? <button type="button" onClick={() => onTyped({ ...text, ...closeOf(c.ticker) })} className="mt-1 min-h-8 text-left text-xs text-[var(--color-accent)] underline">
+                          Close on {longDate(offers.closes[c.ticker].date)}: {formatPrice(offers.closes[c.ticker].close)}
+                        </button>
+                      : <p className="mt-1 text-xs text-[var(--color-text-secondary)]">{offers ? offers.notes[c.ticker] : 'Looking up the last closing price...'}</p>)}
                   {last[c.ticker] && !sameAsLast(c.ticker) && (
                     <button type="button" onClick={() => set(c.ticker, String(last[c.ticker].price))} className="mt-1 min-h-8 text-left text-xs text-[var(--color-accent)] underline">
                       Use your last price: {formatPrice(last[c.ticker].price)} ({formatDate(last[c.ticker].date)})
@@ -168,8 +196,15 @@ export default function PriceEntry({ companies, cost, startLabel, onStart, onCan
           })}
         </tbody>
       </table>
-      <p id={`${id}-help`} className="text-sm text-[var(--color-text-secondary)] mb-4">{PRICE_HELP} Prices are in U.S. dollars.</p>
+      <p id={`${id}-help`} className="text-sm text-[var(--color-text-secondary)] mb-4">{on ? 'Use the closing price, or type one from your broker or any finance site.' : PRICE_HELP} Prices are in U.S. dollars.</p>
 
+      {on && offers && Object.keys(offers.closes).length > 0 && <p className="text-xs text-[var(--color-text-secondary)] mb-4">{feed!.credit}</p>}
+      {on && closable.length > 1 && (
+        <button type="button" onClick={() => onTyped(Object.assign({ ...text }, ...closable.map(closeOf)))}
+          className="mb-4 mr-2 min-h-11 px-4 py-2 border border-[var(--color-border-light)] rounded-lg text-sm font-bold hover:bg-white/5">
+          Use the closing price for {closable.length} companies
+        </button>
+      )}
       {offered.length > 1 && (
         <button type="button" onClick={() => onTyped({ ...text, ...Object.fromEntries(offered.map((t) => [t, String(last[t].price)])) })}
           className="mb-4 min-h-11 px-4 py-2 border border-[var(--color-border-light)] rounded-lg text-sm font-bold hover:bg-white/5">

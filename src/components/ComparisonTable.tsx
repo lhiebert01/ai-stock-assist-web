@@ -4,6 +4,7 @@ import { Table2, Brain, ChevronDown, ChevronUp } from 'lucide-react';
 import type { StockSnapshot, AIRecommendation, Methodology } from '../types/stock';
 import { formatPrice, humanMoney, ratingColor, ratingWords, isFiniteNum } from '../lib/formatters';
 import { ESTIMATE_LABEL } from '../lib/price';
+import { hasClosingPrices, percent, priceChange, usePriceFeed } from '../lib/priceFeed';
 import AnalysisCards from './AnalysisCards';
 
 interface ComparisonTableProps {
@@ -34,6 +35,8 @@ export default function ComparisonTable({
   methodology,
 }: ComparisonTableProps) {
   const [showAnalysis, setShowAnalysis] = useState(true);
+  const feed = usePriceFeed();
+  const changes = snapshots.some((s) => s.price_feed?.available);
 
   // Compute column bests
   const bestPe = bestInColumn(snapshots, (s) => (isFiniteNum(s.trailing_pe) && s.trailing_pe > 0 ? s.trailing_pe : null), 'min');
@@ -60,6 +63,7 @@ export default function ComparisonTable({
                 <th className={`${TH} text-left sticky left-0 bg-[var(--color-surface-2)] z-10`}>Ticker</th>
                 <th className={`${TH} text-right`}>Price</th>
                 <th className={`${TH} text-center`}>Verdict</th>
+                {changes && <><th className={`${TH} text-right`}>Year to date</th><th className={`${TH} text-right`}>1 year</th></>}
                 <th className={`${TH} text-right`}>P/E</th>
                 <th className={`${TH} text-right`}>FCF Yield</th>
                 <th className={`${TH} text-right hidden md:table-cell`}>ROE</th>
@@ -78,12 +82,13 @@ export default function ComparisonTable({
                       <div className="font-bold">{s.ticker}</div>
                       <div className="text-xs text-[var(--color-text-secondary)] truncate max-w-[120px]">{s.name}</div>
                     </td>
-                    <td className={TD}>{formatPrice(s.price)}</td>
+                    <td className={TD}>{s.price_hidden ? NA : formatPrice(s.price)}</td>
                     <td className="text-center px-4 py-3">
                       {rec && rec.rating !== 'ERROR'
                         ? <span className={`inline-block px-2 py-0.5 rounded text-xs font-bold border ${ratingColor(rec.rating)}`}>{ratingWords(rec, s)}</span>
                         : NA}
                     </td>
+                    {changes && ['ytd', 'year'].map((k) => <td key={k} className={TD}>{priceChange(s, k) != null ? percent(priceChange(s, k)!) : NA}</td>)}
                     <td className={`${TD} ${highlightClass(s.ticker, bestPe)}`}>
                       {isFiniteNum(s.trailing_pe) && s.trailing_pe > 0 ? `${s.trailing_pe.toFixed(1)}x` : NA}
                     </td>
@@ -104,6 +109,7 @@ export default function ComparisonTable({
             </tbody>
           </table>
         </div>
+        {feed && hasClosingPrices(snapshots) && <p className="px-6 py-3 text-xs text-[var(--color-text-secondary)]">{feed.credit}</p>}
       </div>
 
       {/* AI Comparative Analysis */}

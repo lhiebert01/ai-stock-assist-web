@@ -1,7 +1,9 @@
 import { motion } from 'motion/react';
-import { Award, DollarSign, Banknote, Calendar, Sparkles, BookOpen } from 'lucide-react';
+import { Award, DollarSign, Banknote, Calendar, Sparkles, BookOpen, TrendingUp } from 'lucide-react';
 import type { StockSnapshot, AIRecommendation, Methodology } from '../types/stock';
 import { formatPrice, ratingColor, ratingWords, oldStatements, frameworkLabel, formatDate } from '../lib/formatters';
+
+import { bestPerformer, hasClosingPrices, percent, usePriceFeed } from '../lib/priceFeed';
 
 interface ExecutiveSummaryProps {
   snapshots: StockSnapshot[];
@@ -21,7 +23,10 @@ function ratingBorderColor(rating: string): string {
 }
 
 export default function ExecutiveSummary({ snapshots, recommendations, methodology, compare = true }: ExecutiveSummaryProps) {
+  const feed = usePriceFeed();
   if (snapshots.length === 0) return null;
+  // A fact about the price, not a rating, so companies without a rating count too.
+  const performer = compare ? bestPerformer(snapshots) : null;
 
   // NOT_RATED stocks are excluded from every "best of" highlight — their data
   // failed validation or is incomplete, so ranking them is meaningless
@@ -94,7 +99,7 @@ export default function ExecutiveSummary({ snapshots, recommendations, methodolo
                 <span className={`px-2 py-0.5 rounded text-xs font-bold border ${colorClass}`}>
                   {ratingWords(rec, s)}
                 </span>
-                <span className="text-xs text-[var(--color-text-muted)] font-mono">{formatPrice(s.price)}</span>
+                {!s.price_hidden && <span className="text-xs text-[var(--color-text-muted)] font-mono">{formatPrice(s.price)}</span>}
               </div>
             );
           })}
@@ -103,7 +108,7 @@ export default function ExecutiveSummary({ snapshots, recommendations, methodolo
         {/* Key Highlights. At N=2, "Best" over a two-horse race is technically
             true and rhetorically misleading — label as a two-way comparison
             (WO-ASA-002.19 #6). Never shown at N=1. */}
-        {snapshots.length >= 2 && (bestValue || bestCashFlow) && (
+        {snapshots.length >= 2 && (bestValue || bestCashFlow || performer) && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {bestValue && (
               <div className="flex items-center gap-3 px-4 py-3 bg-[var(--color-surface-1)] rounded-xl border border-[var(--color-border)]/50">
@@ -131,8 +136,19 @@ export default function ExecutiveSummary({ snapshots, recommendations, methodolo
                 </div>
               </div>
             )}
+            {performer && (
+              <div className="flex items-center gap-3 px-4 py-3 bg-[var(--color-surface-1)] rounded-xl border border-[var(--color-border)]/50">
+                <TrendingUp className="w-5 h-5 text-[var(--color-accent)] shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-xs text-[var(--color-text-secondary)]">{performer.label}</div>
+                  <div className="font-bold text-sm">{performer.ticker} <span className="font-mono">{percent(performer.pct)}</span></div>
+                  {performer.note && <div className="text-xs text-[var(--color-text-secondary)]">{performer.note}</div>}
+                </div>
+              </div>
+            )}
           </div>
         )}
+        {feed && hasClosingPrices(snapshots) && <p className="text-xs text-[var(--color-text-secondary)]">{feed.credit}</p>}
       </div>
     </motion.div>
   );

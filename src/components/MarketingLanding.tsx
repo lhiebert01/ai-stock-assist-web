@@ -2,7 +2,7 @@ import { motion } from 'motion/react';
 import {
   TrendingUp, BarChart3, Brain, Shield, Zap, ArrowRight,
   CheckCircle2, ChevronDown, Sparkles, FileText, RefreshCw,
-  BookOpen, ExternalLink, Globe,
+  BookOpen, ExternalLink, Globe, CalendarCheck, Clock, LineChart,
 } from 'lucide-react';
 import SEO from './SEO';
 import { getSoftwareApplicationJsonLd, getFAQJsonLd } from '../lib/json-ld';
@@ -38,6 +38,8 @@ const ecosystem = [
   { name: 'HeroicVerse', tagline: 'Healthy', url: 'https://heroicverse.app', emoji: '🏋️' },
   { name: 'iAppreciateYou', tagline: 'Positivity', url: 'https://affirm.neoaesop.com', emoji: '🙏' },
 ];
+
+import { usePriceFeed } from '../lib/priceFeed';
 
 interface LandingProps {
   onGetStarted: () => void;
@@ -86,6 +88,18 @@ const faqs = [
   { question: 'Can I export my analysis?', answer: 'Yes. Export any analysis as a formatted Word document with all metrics and AI recommendations included.' },
 ];
 
+// Closing prices, the chart and the timing panel (WO-ASA-MARKETSTACK-001): shown only while the price feed is on.
+const PRICE_FEATURES = [
+  { icon: <CalendarCheck className="w-6 h-6" />, title: 'Closing Prices, With Their Date', desc: 'Use the last closing price we have, or type your own. The report says which it was, and the date.' },
+  { icon: <LineChart className="w-6 h-6" />, title: 'Price Chart and Changes', desc: 'Up to five years of daily closes, the 52-week high and low, and the change over a day, a month, the year to date and a year.' },
+  { icon: <Clock className="w-6 h-6" />, title: 'Timing, Kept Apart', desc: 'A separate panel states where the price stands against its own averages and the broad market. It never changes the verdict.' },
+];
+const PRICE_WORDING: Record<string, string> = {
+  'Re-run at a New Price': 'When the price moves, re-run a saved valuation at the new price, free until the company\'s next filing.',
+  'How accurate are the recommendations?': 'Our AI analyzes the financial statements each company files with the U.S. Securities and Exchange Commission, including cash flow, balance sheet, and valuation metrics, at the share price you choose. Recommendations are data-driven, not predictions. Always do your own due diligence.',
+  'Where do the numbers come from?': 'Financial statement figures come from company filings with the U.S. Securities and Exchange Commission. You use the last closing price we have or type a share price, and every price-based ratio is worked out from it. Each analysis shows the date of the price and of the latest filing used.',
+};
+
 const stats = [
   { value: '20+', label: 'Financial Metrics' },
   { value: '<30s', label: 'Analysis Time' },
@@ -94,9 +108,17 @@ const stats = [
 ];
 
 export default function MarketingLanding({ onGetStarted, onSeePlans }: LandingProps) {
+  const feed = usePriceFeed();
+  const on = feed?.enabled === true;
+  const shownFeatures = on ? [...features.map((f) => ({ ...f, desc: PRICE_WORDING[f.title] ?? f.desc })), ...PRICE_FEATURES] : features;
+  const shownFaqs = on ? [
+    ...faqs.map((f) => ({ ...f, answer: PRICE_WORDING[f.question] ?? f.answer })),
+    { question: 'How recent are the share prices?', answer: `They are closing prices, and each one is shown with its date. ${feed.credit}` },
+  ] : faqs;
+
   return (
     <>
-      <SEO jsonLd={[getSoftwareApplicationJsonLd(), getFAQJsonLd(faqs)]} />
+      <SEO jsonLd={[getSoftwareApplicationJsonLd(), getFAQJsonLd(shownFaqs)]} />
 
       {/* Hero */}
       <section className="relative overflow-hidden">
@@ -172,7 +194,7 @@ export default function MarketingLanding({ onGetStarted, onSeePlans }: LandingPr
           </p>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {features.map((f, i) => (
+          {shownFeatures.map((f, i) => (
             <motion.div
               key={f.title}
               initial={{ opacity: 0, y: 20 }}
@@ -325,7 +347,7 @@ export default function MarketingLanding({ onGetStarted, onSeePlans }: LandingPr
       <section className="max-w-3xl mx-auto px-4 sm:px-6 py-20">
         <h2 className="text-3xl font-bold text-center mb-12">Frequently Asked Questions</h2>
         <div className="space-y-4">
-          {faqs.map((faq) => (
+          {shownFaqs.map((faq) => (
             <details
               key={faq.question}
               className="group bg-[var(--color-surface-2)] border border-[var(--color-border)] rounded-xl overflow-hidden"

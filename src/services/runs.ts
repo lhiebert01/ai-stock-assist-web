@@ -87,15 +87,18 @@ async function start(path: string, body: { request_id: string }): Promise<void> 
   }
 }
 
+/** The day of each closing price the user chose. Not sent when there is none. */
+const chosen = (closes: Record<string, string>): object => (Object.keys(closes).length ? { price_closes: closes } : {});
+
 export const startRun = (id: string, tickers: string[], methodology: Methodology, compare: boolean,
-  prices: Record<string, number>, priceDates: Record<string, string>) =>
-  start('/api/runs', { request_id: id, tickers, methodology, compare, prices, price_dates: priceDates, price_date: localDate() } as { request_id: string });
+  prices: Record<string, number>, priceDates: Record<string, string>, closes: Record<string, string> = {}) =>
+  start('/api/runs', { request_id: id, tickers, methodology, compare, prices, price_dates: priceDates, price_date: localDate(), ...chosen(closes) } as { request_id: string });
 
 /** The same companies and filings at new prices. Never charged. */
 export const startRerun = (id: string, snapshots: StockSnapshot[], methodology: Methodology,
-  prices: Record<string, number>, priceDates: Record<string, string>) =>
+  prices: Record<string, number>, priceDates: Record<string, string>, closes: Record<string, string> = {}) =>
   start('/api/reruns', {
-    request_id: id, methodology, price_dates: priceDates, price_date: localDate(),
+    request_id: id, methodology, price_dates: priceDates, price_date: localDate(), ...chosen(closes),
     items: snapshots.map((s) => ({ ticker: s.ticker, price: prices[s.ticker], ...s.rerun })),
   } as { request_id: string });
 

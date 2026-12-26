@@ -69,10 +69,11 @@ export const ESTIMATE_NOTE =
   'his test for a cautious buyer. It ignores growth, so it runs low for fast-growing companies. Not a forecast.';
 
 /** The price against the estimate, never the other way round. */
-export function priceAgainstEstimate(price: number, estimate: number): string {
+export function priceAgainstEstimate(price: number, estimate: number, close = false): string {
+  const whose = close ? 'The closing' : 'Your';
   const gap = ((price - estimate) / estimate) * 100;
   const p = `$${price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   return Math.abs(gap) < 0.5
-    ? `Your price of ${p} is about the same as this estimate.`
-    : `Your price of ${p} is ${Math.abs(gap).toFixed(0)}% ${gap < 0 ? 'below' : 'above'} this estimate.`;
+    ? `${whose} price of ${p} is about the same as this estimate.`
+    : `${whose} price of ${p} is ${Math.abs(gap).toFixed(0)}% ${gap < 0 ? 'below' : 'above'} this estimate.`;
 }

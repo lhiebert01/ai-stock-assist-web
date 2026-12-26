@@ -358,6 +358,40 @@ export const READING_THE_CARD_MICRO = [
   { title: 'Negative cash flow', body: 'A price divided by negative cash flow is not a number. The card says "Failed: free cash flow is negative" and the P/FCF check scores zero.' },
 ];
 
+/** Price history and timing (WO-ASA-MARKETSTACK-001). Shown only while the price
+ * feed is on. No thresholds: these describe the price and feed no verdict. */
+export const PRICE_SECTION = {
+  id: 'price-history', title: 'Price History and Timing',
+  intro: 'These figures describe what the share price has done. They come from daily closing prices, never feed the BUY, HOLD or SELL verdict, and say nothing about what the price will do.',
+  basis: 'One basis everywhere: the chart, the price changes, the 52-week range, the growth figures and the timing signals all use closing prices adjusted for share splits and spin-offs. They are not adjusted for dividends, so they leave out what a shareholder received in dividends.',
+};
+export const PRICE_METRICS: { id: string; name: string; formula?: string; oneLiner: string; interpretation: string }[] = [
+  { id: 'close', name: 'Closing price', oneLiner: 'The last price of a trading day, always shown with its date.',
+    interpretation: 'The price of the last trade of the day on the exchange. The price screen offers the last one we have, with its date. You can use it or type a different price, and the report says which it was.' },
+  { id: 'chart', name: 'Price chart', oneLiner: 'Daily closing prices over 1 month, 6 months, the year to date, 1 year or 5 years.',
+    interpretation: 'One point for each trading day. Before a share split or a spin-off, older prices are scaled down so the line does not drop on a day when shareholders lost nothing. The chart ends on the date of the report.' },
+  { id: 'change', name: 'Price changes', formula: 'Last close / Earlier close - 1', oneLiner: 'How far the price moved over 1 day, 1 month, the year to date and 1 year.',
+    interpretation: 'Each one names the day it is measured from. Year to date starts from the last close of the year before. If a day has no close, the one before it is used.' },
+  { id: 'range52', name: '52-week high and low', oneLiner: 'The highest and lowest closing price of the last year.',
+    interpretation: 'Taken from closing prices, so a high or low touched during a day is not counted. Other sites may show slightly wider ranges for that reason.' },
+  { id: 'pricegrowth', name: 'Price growth over 3 and 5 years', formula: '(Last close / Earlier close)^(1 / years) - 1', oneLiner: 'The average change per year, with the change in all beside it.',
+    interpretation: 'The steady yearly rate that would take the earlier price to the last one. It hides the ups and downs in between. A company listed for less time shows when its price history starts instead.' },
+  { id: 'best', name: 'Best Performer', oneLiner: 'The company in a set with the highest price change year to date.',
+    interpretation: 'A fact about the price, not a rating. A company can lead on price and still be rated SELL.' },
+  { id: 'momentum', name: 'Momentum focus', oneLiner: 'The BUY-rated company with the highest 1-year change, if it is also up year to date.',
+    interpretation: 'A line in "Which profile does each framework fit?". Only a BUY-rated company whose price is higher both year to date and over 1 year can be named. If none is, the line says so.' },
+  { id: 'avg50', name: 'Timing signal: price against its 50-day average', formula: 'Average of the last 50 closes', oneLiner: 'Whether the price is above, below or at its average of about ten weeks.',
+    interpretation: 'States how far the last close is from the average of the last 50 closing prices.' },
+  { id: 'avg200', name: 'Timing signal: price against its 200-day average', formula: 'Average of the last 200 closes', oneLiner: 'The same comparison over about ten months.',
+    interpretation: 'States how far the last close is from the average of the last 200 closing prices. It moves slowly, so it reflects the longer run.' },
+  { id: 'range', name: 'Timing signal: price against its usual range', formula: '50-day average, 5% either side', oneLiner: 'Whether the price is below, inside or above a band around its 50-day average.',
+    interpretation: 'The band is the same width for every company, so a share that swings a lot will leave it more often than a steady one.' },
+  { id: 'strength', name: 'Timing signal: strength against the broad market', formula: 'Three-month change, compared with SPY', oneLiner: 'Whether the price did better or worse than the broad market over three months.',
+    interpretation: 'The broad market is SPY, a fund that follows the S&P 500. A share can be stronger than the market and still have fallen, if the market fell more.' },
+  { id: 'fcf20', name: 'Timing signal: price at 20 times free cash flow', formula: '20 x Free cash flow / Shares', oneLiner: 'The share price at which the company would cost 20 times its yearly free cash flow.',
+    interpretation: 'Twenty times is the same line the Growth & Quality framework uses for P/FCF. It is a yardstick, not an estimate of what the share is worth. Not available when free cash flow is negative. When the statements are more than nine months old, the signal says so.' },
+];
+
 /** Screening checklist — rendered from here on every surface. */
 export const CHECKLIST = {
   quality: [

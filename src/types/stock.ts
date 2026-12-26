@@ -1,3 +1,5 @@
+import type { PriceFeed } from '../lib/priceFeed';
+
 export interface GrowthBasis { now: number; before: number; months: number; period_end: string; before_end: string }
 
 export interface StockSnapshot {
@@ -16,6 +18,12 @@ export interface StockSnapshot {
   /** The day the user typed the price (YYYY-MM-DD). Absent on reports saved
    *  before Dec 24, 2026, whose price came from a data provider. */
   price_entered_on?: string;
+  /** The price is the close of this day, chosen by the user. */
+  price_close_on?: string;
+  /** Set on this page when a stored close may not be shown. */
+  price_hidden?: boolean;
+  /** Price changes and timing signals. Absent while the price feed is off. */
+  price_feed?: PriceFeed;
   /** √(22.5 × EPS × book value per share), at one U.S.-listed share. */
   graham_number?: number | null;
   /** U.S.-listed shares, from the latest filing. */

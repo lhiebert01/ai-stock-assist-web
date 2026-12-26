@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Runs tests/plans.sql and tests/jobs.sql, then a burst of simultaneous requests, against a throwaway local database.
+// Runs tests/plans.sql, tests/jobs.sql and tests/prices.sql, then a burst of simultaneous requests, against a throwaway local database.
 // Never touches production. Needs Docker.   npm run test:db
 import { execFile, execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -9,6 +9,7 @@ const NAME = `asa-test-db-${process.pid}`;
 const IMAGE = 'supabase/postgres:17.6.1.155';
 const MIG = 'supabase/migrations/20261223_plans_and_atomic_allowance.sql';
 const MIG2 = 'supabase/migrations/20261224_analysis_jobs.sql';
+const MIG3 = 'supabase/migrations/20261226_price_feed.sql';
 const HISTORY = 'supabase/migrations/2026-07-08-watchlists-and-history.sql';
 const GRANTS = 'supabase/migrations/20261102_least_privilege_api_grants.sql';
 const psql = (input) => execFileSync('docker', ['exec', '-i', NAME, 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-qtA'], { input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
@@ -34,7 +35,9 @@ try {
   psql(readFileSync(GRANTS, 'utf8'));
   psql(readFileSync(MIG2, 'utf8'));
   psql(readFileSync(MIG2, 'utf8'));
-  const out = ['tests/plans.sql', 'tests/jobs.sql'].map((f) => execFileSync('docker', ['exec', '-i', NAME, 'sh', '-c', 'psql -U postgres -v ON_ERROR_STOP=1 -qtA 2>&1'], { input: readFileSync(f, 'utf8'), encoding: 'utf8' })).join('');
+  psql(readFileSync(MIG3, 'utf8'));
+  psql(readFileSync(MIG3, 'utf8'));
+  const out = ['tests/plans.sql', 'tests/jobs.sql', 'tests/prices.sql'].map((f) => execFileSync('docker', ['exec', '-i', NAME, 'sh', '-c', 'psql -U postgres -v ON_ERROR_STOP=1 -qtA 2>&1'], { input: readFileSync(f, 'utf8'), encoding: 'utf8' })).join('');
   console.log(`${(out.match(/NOTICE: {2}ok /g) || []).length} database checks passed`);
 
   // 20 requests at once with 4 analyses left: exactly 4 may run.
@@ -50,6 +53,11 @@ try {
   const jobs = await one("select credits_remaining || '/' || (select count(*) from public.analysis_jobs where user_id = p.id) from public.user_profiles p where email='burst@t'");
   console.log(`burst: 8 copies of one run request -> balance/jobs ${jobs}`);
   if (jobs !== '3/1') throw new Error('duplicate run test failed');
+  // 30 price requests at once with room for 7: exactly 7 go out.
+  psql("insert into public.price_feed_usage (month, used) values (to_char(now() at time zone 'utc', 'YYYY-MM'), 8993)");
+  const sent = (await Promise.all(Array.from({ length: 30 }, () => one('select public.price_feed_take(1, 9000)')))).filter((r) => r === 't').length;
+  console.log(`burst: 30 price requests, room for 7 -> ${sent} sent`);
+  if (sent !== 7) throw new Error('price request limit test failed');
   psql("update public.user_profiles set credits_remaining = 0 where email='burst@t'");
   // The same Stripe event delivered 8 times at once: credited once.
   await Promise.all(Array.from({ length: 8 }, () => one("select public.grant_pack('33333333-3333-3333-3333-333333333333','cs_burst',5,999,null)")));

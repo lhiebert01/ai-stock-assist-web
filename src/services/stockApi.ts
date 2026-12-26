@@ -60,6 +60,19 @@ export async function validateSymbols(symbols: string[]): Promise<{ findings: Sy
   return apiPost('/api/validate-symbols', { symbols });
 }
 
+/** The last close of each company, and in words why one is missing. */
+export interface Closes { closes: Record<string, { date: string; close: number }>; notes: Record<string, string> }
+export async function getCloses(symbols: string[]): Promise<Closes> {
+  return apiPost('/api/closes', { symbols }, 1);
+}
+
+/** The daily closes behind a report's chart, up to the report's own date. */
+export async function getPriceHistory(ticker: string, through: string): Promise<[string, number][]> {
+  const res = await fetchWithRetry(`${API_URL}/api/price-history?${new URLSearchParams({ ticker, through })}`, { headers: await getAuthHeaders() });
+  if (!res.ok) throw new ApiError('', res.status);
+  return (await res.json()).points;
+}
+
 export interface ExportInput {
   snapshots: StockSnapshot[];
   recommendations: Record<string, AIRecommendation>;

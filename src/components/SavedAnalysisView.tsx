@@ -4,6 +4,7 @@ import { AlertCircle, ArrowLeft, Info, RefreshCw } from 'lucide-react';
 import type { FullHistoryEntry, Methodology } from '../types/stock';
 import { frameworkLabel } from '../lib/formatters';
 import { asHistoryEntry, followRun, runError, startRerun, type RunTicker, type RunView } from '../services/runs';
+import { shownReport, usePriceFeed } from '../lib/priceFeed';
 import RunProgress from './RunProgress';
 import PriceEntry from './PriceEntry';
 import ExecutiveSummary from './ExecutiveSummary';
@@ -43,18 +44,20 @@ export default function SavedAnalysisView({ entry, onBack, onReanalyze, onRerun 
   const request = useRef<{ key: string; id: string } | null>(null);
   useEffect(() => () => following.current?.abort(), []);
 
-  const rerun = async (prices: Record<string, number>, dates: Record<string, string>) => {
-    const key = JSON.stringify(prices);
+  const view = shownReport(usePriceFeed(), { snapshots, recommendations, analysis: comparativeAnalysis, summary: entry.plain_summary ?? null });
+
+  const rerun = async (prices: Record<string, number>, dates: Record<string, string>, closes: Record<string, string> = {}) => {
+    const key = JSON.stringify([prices, closes]);
     if (request.current?.key !== key) request.current = { key, id: crypto.randomUUID() };
     following.current = new AbortController();
     setAsking(false);
     setProblems([]);
     setConnected(true);
     setProgress(snapshots.map((s) => ({ ticker: s.ticker, state: 'waiting' })));
-    let view: RunView | null;
+    let run: RunView | null;
     try {
-      await startRerun(request.current.id, snapshots, methodology, prices, dates);
-      view = await followRun(request.current.id, (v) => setProgress(v.tickers), setConnected, following.current.signal);
+      await startRerun(request.current.id, snapshots, methodology, prices, dates, closes);
+      run = await followRun(request.current.id, (v) => setProgress(v.tickers), setConnected, following.current.signal);
     } catch (err) {
       setProblems([{ text: runError(err) }]);
       setAsking(true);            // the prices are still in their boxes
@@ -62,14 +65,14 @@ export default function SavedAnalysisView({ entry, onBack, onReanalyze, onRerun 
     } finally {
       setProgress(null);
     }
-    if (!view) return;            // the page was left: the result is in History
+    if (!run) return;            // the page was left: the result is in History
     request.current = null;
-    const failed = view.tickers.filter((t) => t.state === 'failed');
+    const failed = run.tickers.filter((t) => t.state === 'failed');
     const newer = failed.filter((t) => /newer filing/.test(t.reason ?? '')).map((t) => t.ticker).join(' ');
-    if (failed.length === 0) { onRerun(asHistoryEntry(view)); return; }
+    if (failed.length === 0) { onRerun(asHistoryEntry(run)); return; }
     setProblems([
       ...failed.map((t) => ({ text: `${t.ticker}: ${t.reason}`, tickers: /newer filing/.test(t.reason ?? '') ? newer : undefined })),
-      ...(view.result!.snapshots.length > 0 ? [{ text: `The new valuation of ${view.result!.snapshots.map((s) => s.ticker).join(', ')} is saved in your History.` }] : []),
+      ...(run.result!.snapshots.length > 0 ? [{ text: `The new valuation of ${run.result!.snapshots.map((s) => s.ticker).join(', ')} is saved in your History.` }] : []),
     ]);
   };
 
@@ -152,30 +155,32 @@ export default function SavedAnalysisView({ entry, onBack, onReanalyze, onRerun 
           Analyzed with: <span className="font-bold text-[var(--color-accent)]">{frameworkLabel(methodology)}</span>
         </p>
 
+        {view.note && <p role="status" className="text-center text-sm text-[var(--color-text-secondary)] mb-4">{view.note}</p>}
+
         {/* Bottom Line (saved with the report from Jul 2026 on; self-hides when absent) */}
-        <BottomLine summary={entry.plain_summary ?? null} />
+        <BottomLine summary={view.summary} />
 
         {/* Executive Summary */}
         <ExecutiveSummary
-          snapshots={snapshots}
-          recommendations={recommendations}
+          snapshots={view.snapshots}
+          recommendations={view.recommendations}
           methodology={methodology}
-          comparativeAnalysis={comparativeAnalysis}
+          comparativeAnalysis={view.analysis}
           compare={compare}
         />
 
         {/* Comparison Table */}
         {snapshots.length >= 2 && compare && (
           <ComparisonTable
-            snapshots={snapshots}
-            comparativeAnalysis={comparativeAnalysis}
-            recommendations={recommendations}
+            snapshots={view.snapshots}
+            comparativeAnalysis={view.analysis}
+            recommendations={view.recommendations}
             methodology={methodology}
           />
         )}
 
         <div className="space-y-8">
-          {snapshots.map((snap, i) => (
+          {view.snapshots.map((snap, i) => (
             <motion.div
               key={snap.ticker}
               initial={{ opacity: 0, y: 20 }}
@@ -184,7 +189,7 @@ export default function SavedAnalysisView({ entry, onBack, onReanalyze, onRerun 
             >
               <StockCard
                 snapshot={snap}
-                recommendation={recommendations[snap.ticker]}
+                recommendation={view.recommendations[snap.ticker]}
                 methodology={methodology}
               />
             </motion.div>

@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../supabase';
 import type { UserProfile } from '../types/user';
+import { usePriceFeed } from '../lib/priceFeed';
 
 interface LegacyUser {
   id: string;
@@ -88,6 +89,16 @@ export default function AdminDashboard() {
   useEffect(() => {
     loadUsers();
   }, []);
+
+  // Requests to the closing-price source this month: only while the price feed is on.
+  const priceFeedOn = usePriceFeed()?.enabled === true;
+  const [priceUsage, setPriceUsage] = useState('Loading...');
+  useEffect(() => {
+    if (!priceFeedOn) return;
+    adminFetch('GET', undefined, 'action=price-usage').then(
+      (u) => setPriceUsage(`${Number(u.used).toLocaleString('en-US')} sent by this app in ${u.month}. The source says ${Number(u.plan_used).toLocaleString('en-US')} used on the plan. Requests stop at 9,000 on either count; the plan allows 10,000.`),
+      (e: Error) => setPriceUsage(`Not available: ${e.message}`));
+  }, [priceFeedOn]);
 
   async function loadUsers() {
     setLoading(true);
@@ -222,6 +233,13 @@ export default function AdminDashboard() {
           </div>
         ))}
       </div>
+
+      {priceFeedOn && (
+        <div className="bg-[var(--color-surface-2)] border border-[var(--color-border)] rounded-xl p-4 mb-8">
+          <h2 className="text-sm font-bold mb-1">Closing-price requests</h2>
+          <p className="text-sm text-[var(--color-text-secondary)]">{priceUsage}</p>
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="flex items-center gap-2 mb-6">

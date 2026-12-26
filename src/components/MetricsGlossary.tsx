@@ -1,8 +1,9 @@
 import { motion, AnimatePresence } from 'motion/react';
 import { X, CheckCircle2, AlertTriangle, Scale } from 'lucide-react';
 import {
-  METRICS, SECTIONS, TWO_LENSES, READING_THE_CARD_MICRO, CHECKLIST, DEFINITIONS_VERSION,
+  METRICS, SECTIONS, TWO_LENSES, READING_THE_CARD_MICRO, CHECKLIST, DEFINITIONS_VERSION, PRICE_METRICS, PRICE_SECTION,
 } from '../lib/metricsDictionary';
+import { usePriceFeed } from '../lib/priceFeed';
 import type { TierColor } from '../lib/metricsDictionary';
 
 /**
@@ -31,6 +32,7 @@ function Badge({ color, children }: { color: TierColor; children: React.ReactNod
 }
 
 export default function MetricsGlossary({ open, onClose }: MetricsGlossaryProps) {
+  const feed = usePriceFeed();
   return (
     <AnimatePresence>
       {open && (
@@ -99,7 +101,7 @@ export default function MetricsGlossary({ open, onClose }: MetricsGlossaryProps)
                           )}
                         </div>
                         {m.formula && (
-                          <p className="text-xs text-[var(--color-text-muted)] font-mono mb-2">{m.formula}</p>
+                          <p className="text-xs text-[var(--color-text-muted)] font-mono mb-2">{feed?.enabled ? m.formula.replace('Current Price', 'Share Price') : m.formula}</p>
                         )}
                         <div className="flex flex-wrap gap-1.5 mb-2">
                           {m.tiers.map((t, i) => <Badge key={i} color={t.color}>{t.text}</Badge>)}
@@ -113,6 +115,23 @@ export default function MetricsGlossary({ open, onClose }: MetricsGlossaryProps)
                   </p>
                 </section>
               ))}
+
+              {feed?.enabled && (
+                <section>
+                  <h3 className="text-sm font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-3">{PRICE_SECTION.title}</h3>
+                  <p className="text-xs text-[var(--color-text-secondary)] leading-relaxed mb-3">{PRICE_SECTION.basis}</p>
+                  <div className="space-y-3">
+                    {PRICE_METRICS.map((m) => (
+                      <div key={m.id} className="bg-[var(--color-surface-2)] border border-[var(--color-border)] rounded-xl p-4">
+                        <h4 className="text-sm font-bold mb-1">{m.name}</h4>
+                        {m.formula && <p className="text-xs text-[var(--color-text-secondary)] font-mono mb-2">{m.formula}</p>}
+                        <p className="text-xs text-[var(--color-text-secondary)] leading-relaxed">{m.oneLiner}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-xs text-[var(--color-text-secondary)]">{feed.credit}</p>
+                </section>
+              )}
 
               {/* ── Screening checklist (from the dictionary) ── */}
               <section>

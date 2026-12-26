@@ -1,5 +1,6 @@
 import { motion } from 'motion/react';
-import { METRICS, SECTIONS, CHECKLIST, DEFINITIONS_VERSION } from '../lib/metricsDictionary';
+import { METRICS, SECTIONS, CHECKLIST, DEFINITIONS_VERSION, PRICE_METRICS, PRICE_SECTION } from '../lib/metricsDictionary';
+import { usePriceFeed } from '../lib/priceFeed';
 import { ArrowLeft, BookOpen, ChevronDown, CheckCircle2, AlertTriangle, TrendingUp, Shield } from 'lucide-react';
 
 interface MetricsGuideProps {
@@ -61,6 +62,8 @@ function FrameworkChip({ children }: { children: React.ReactNode }) {
 }
 
 export default function MetricsGuide({ onBack }: MetricsGuideProps) {
+  const feed = usePriceFeed();
+  const on = feed?.enabled === true;
   return (
     <div className="relative max-w-6xl mx-auto px-4 sm:px-6 py-8">
       <div className="fixed inset-0 -z-10 pointer-events-none">
@@ -144,6 +147,7 @@ export default function MetricsGuide({ onBack }: MetricsGuideProps) {
           { label: 'Cash Flow', href: '#cash-flow' },
           { label: 'Profitability', href: '#profitability' },
           { label: 'Balance Sheet', href: '#balance-sheet' },
+          ...(on ? [{ label: PRICE_SECTION.title, href: `#${PRICE_SECTION.id}` }] : []),
           { label: 'How Verdicts Are Scored', href: '#how-verdicts-are-scored' },
           { label: 'Screening Checklist', href: '#screening-checklist' },
           { label: 'Investment Strategies', href: '#investment-strategies' },
@@ -185,7 +189,7 @@ export default function MetricsGuide({ onBack }: MetricsGuideProps) {
             },
             {
               title: 'The price is yours, the figures are filed',
-              body: 'You type the share price, and the card shows it with the date you entered it. Everything else comes from the company\'s filings with the U.S. Securities and Exchange Commission, and the card links to the latest one used. Market cap, P/E, FCF yield and every other price-based ratio follow from those two.',
+              body: on ? 'You choose the share price: the last closing price we have, or one you type. The card says which it was, with its date. The financial figures come from the company\'s filings with the U.S. Securities and Exchange Commission, and the card links to the latest one used. Market cap, P/E, FCF yield and every other price-based ratio follow from those two.' : 'You type the share price, and the card shows it with the date you entered it. Everything else comes from the company\'s filings with the U.S. Securities and Exchange Commission, and the card links to the latest one used. Market cap, P/E, FCF yield and every other price-based ratio follow from those two.',
             },
             {
               title: 'The bookmark / Save to Watchlist button',
@@ -216,7 +220,7 @@ export default function MetricsGuide({ onBack }: MetricsGuideProps) {
               <MetricCard
                 key={m.id}
                 name={m.name}
-                formula={m.formula}
+                formula={on ? m.formula?.replace('Current Price', 'Share Price') : m.formula}
                 benchmarks={m.tiers}
                 interpretation={m.interpretation}
                 proTip={m.proTip}
@@ -227,6 +231,18 @@ export default function MetricsGuide({ onBack }: MetricsGuideProps) {
           <FrameworkChip>{sec.chip}</FrameworkChip>
         </section>
       ))}
+
+      {on && (
+        <section id={PRICE_SECTION.id} className="mb-16">
+          <h2 className="text-xl font-bold mb-3">{PRICE_SECTION.title}</h2>
+          <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed max-w-3xl mb-3">{PRICE_SECTION.intro}</p>
+          <p className="text-sm text-[var(--color-text-primary)] leading-relaxed max-w-3xl mb-6">{PRICE_SECTION.basis}</p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {PRICE_METRICS.map((m) => <MetricCard key={m.id} name={m.name} formula={m.formula} benchmarks={[]} interpretation={`${m.oneLiner} ${m.interpretation}`} />)}
+          </div>
+          <p className="mt-4 text-xs text-[var(--color-text-secondary)]">{feed.credit}</p>
+        </section>
+      )}
 
       {/* ── SECTION B: How Verdicts Are Scored (WO-ASA-002.18; AEO anchor target) ── */}
       <section id="how-verdicts-are-scored" className="mb-16">
